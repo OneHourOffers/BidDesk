@@ -120,6 +120,8 @@ label{display:block;font-size:13px;color:var(--mute);font-weight:700;margin-bott
 .jnotes{margin:6px 0 2px}.jn{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start;background:#ffd166;border:1px solid #e9a400;border-left:5px solid #c2410c;border-radius:8px;padding:8px 10px;margin:6px 0;font-size:15px;color:#2b1a00!important;box-shadow:0 1px 2px rgba(0,0,0,.08)}.jd{font-size:12px;color:#6b3a00!important;font-weight:700;white-space:nowrap;padding-top:2px}.jt{white-space:pre-wrap;color:#2b1a00!important;font-weight:600}.jn .linkish{color:#6b3a00!important}.jn .linkish{font-size:16px;line-height:1;padding:0 4px}.jplus{font-weight:700;font-size:14px}.jnadd{display:flex;flex-direction:column;gap:6px;margin-top:6px}.jnadd textarea{min-height:56px}
 .pvmat>summary,.pvmatbox>summary{cursor:pointer;list-style:none;font-size:13px;color:var(--ink)}.pvmat>summary::-webkit-details-marker,.pvmatbox>summary::-webkit-details-marker{display:none}.pvmat>summary::before,.pvmatbox>summary::before{content:"▸ ";color:var(--mute)}.pvmat[open]>summary::before,.pvmatbox[open]>summary::before{content:"▾ "}.pvmatbox[open]>summary{margin-bottom:6px}
 .gcedit>summary{cursor:pointer;list-style:none}.gcedit>summary::-webkit-details-marker{display:none}.gcwarn{background:#fff3d6;border:1px solid #f0d27a;border-radius:10px;padding:8px 12px;margin:10px 0}.gct{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}.gct th{text-align:left;font-size:12px;color:var(--mute);padding:4px}.gct td{padding:4px;border-top:1px solid #eef2f4}.gct .num{text-align:right}.gct input.price{width:110px;text-align:right}.gct tr.chg td{background:#fff8e1}.gct tr.chg input{border-color:#f2a93b}.edflag{background:#ffd166;color:#3b2a00;border-radius:999px;padding:0 6px;font-weight:700}.price.chg{border-color:#f2a93b!important;background:#fff8e1!important}
+.pvsec .jnotes,.pvsec .pvmat,.pvsec .pvmatbox{text-align:left}
+.rtag{display:inline-block;font-size:11.5px;font-weight:700;background:#e3edf3;color:#1d4a63;border-radius:6px;padding:1px 6px;margin-right:4px;white-space:nowrap}.rtag.wx{background:#ffe2c7;color:#9a4a10}
 .dropz{flex:1 1 100%;border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--mute);font-weight:600;font-size:14px}.rcbox.drag{outline:3px dashed #2b7bb0;outline-offset:2px;background:#eef6fc}.rcbox.drag .dropz{border-color:#2b7bb0;color:#1d5f8c;background:#fff}
 .rcpt{border-top:1px solid var(--line);padding:6px 0}.rcpt>summary{display:flex;justify-content:space-between;gap:10px;cursor:pointer;font-size:14px}.rct{width:100%;font-size:13px;margin-top:6px;border-collapse:collapse}.rct td{padding:3px 4px;border-bottom:1px solid #eef2f4;vertical-align:top}.rct .num{text-align:right;white-space:nowrap}
 .stagebox{margin:8px 0 4px}.stpill{display:inline-block;font-weight:800;font-size:14px;padding:5px 12px;border-radius:999px}.stpill.s1{background:#fff3d6;color:#8a5a00}.stpill.s2{background:#e3f0fa;color:#1d5f8c}.stpill.s3{background:#fde8e6;color:#a3361f}.stpill.s4{background:#e3f0fa;color:#1d5f8c}.stpill.s5{background:#dff5ea;color:#0f5a38}.sttrack{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:8px}.sttrack span{font-size:11px;color:var(--mute);line-height:1.25}.sttrack i{display:block;height:5px;border-radius:9px;background:#e4edf2;margin-bottom:3px}.sttrack .ok i{background:#2f9e6a}.sttrack .now i{background:#f2a93b}.sttrack .now{color:var(--ink);font-weight:700}@media(max-width:600px){.sttrack span{font-size:0}.sttrack .now{font-size:11px}}
@@ -485,7 +487,7 @@ function rcptHTML(b){const L=b.receipts||[],est=matsAll(b),tot=rcptTot(b);
 const rcOpen=new Set();
 /* list card: little calendar + progress ring when something is scheduled ahead */
 function nextEv(b){const t=isoToday(),R=(b.rooms||[]).filter(r=>!r.na),P=((b.prog||{}).rooms)||{};
- const up=R.map(r=>({r,d:(P[r.id]||{}).start||""})).filter(o=>o.d&&o.d>=t&&!roomDone(b,o.r)).sort((a,c)=>a.d.localeCompare(c.d));
+ const up=xpPhases(b).map(p=>({r:{name:p.n},d:p.x.start||"",dn:p.done})).concat(R.map(r=>({r,d:(P[r.id]||{}).start||"",dn:roomDone(b,r)}))).filter(o=>o.d&&o.d>=t&&!o.dn).sort((a,c)=>a.d.localeCompare(c.d));
  /* active job = locked in and not finished: it should always have something planned */
  const S=stageOf(b),pg=progPct(b)||{pct:0,n:0,of:0},active=S.locked&&!(pg.of&&pg.n===pg.of);
  if(!up.length&&!active)return"";
@@ -795,36 +797,63 @@ function schedStrip(b,R,P){const t=isoToday(),rel=d=>{const n=Math.round((new Da
  if(!it.length)return`<p class="note">Add a start date to each section below and the schedule shows up here.</p>`;
  return`<div class="schedbox"><b>Schedule</b>${it.map(({r,x})=>{const dn=roomDone(b,r),d=new Date(x.start+"T12:00:00");return`<div class="schrow${dn?" dn":x.start<=t?" now":""}"><span class="sd">${DOW[d.getDay()]} ${fmtD(x.start)}</span><span><b>${esc(r.unit?r.unit+" — ":"")}${esc(r.name)}</b>${x.snote?` · ${esc(x.snote)}`:""}</span><span class="note">${dn?"✓ done":x.start<=t?"started "+rel(x.start):rel(x.start)}</span></div>`}).join("")}</div>`}
 function pjViewHTML(b){return viewHead(b,"Total project — the full scope of work")+pjBody(b)}
-function pjBody(b){const P=progOf(b),R=progRooms(b),pp=progPct(b)||{n:0,of:0,amt:0,tot:0,pct:0},L=tkLines(b),used=new Set(),H2=P.house=P.house||{};
- const sec=r=>{const x=P.rooms[r.id]||{},w=whoOf(r,b),its=scopeItems(r),dn=roomDone(b,r),got=its.filter(t=>(x.it||{})[itKey(t)]).length,ml=matLinesFor(b,r,L);ml.forEach(l=>used.add(l.f.id));
-  return`<div class="pvsec${dn?" dn":""}"><label class="pgc"><input type="checkbox" data-pgdone="${esc(r.id)}" ${dn?"checked":""}><span><b>${esc(r.unit?r.unit+" — ":"")}${esc(r.name)}</b>${wxOf(r)?' <span title="Weather-dependent">☂</span>':""} ${x.start&&!dn?`<span class="stbadge">${(()=>{const d=new Date(x.start+"T12:00:00");return DOW[d.getDay()]+" "+fmtD(x.start)})()}</span> `:""}<span class="note">${dn?`✓ Done${x.doneAt?" "+fmtD(x.doneAt):""}`:its.length?`${got}/${its.length} done`:"Not done"}</span></span></label>
-  <div class="pvsched"><label>Starts <input type="date" data-sdate="${esc(r.id)}" value="${esc(x.start||"")}"></label><input data-snote="${esc(r.id)}" value="${esc(x.snote||"")}" placeholder="Schedule note (e.g. dumpster drop)"></div>
-  <div class="pvmeta"><span><b>Who:</b> ${esc(w.who)}${w.ph?" · "+esc(w.ph):""}</span><span><b>Labor:</b> ${money(roomSum(r))}</span>${noLender(b)?"":`<span><b>Ternus:</b> #${(()=>{const n=TERN.includes(((b.tern||{}).map||{})["L|"+r.id])?b.tern.map["L|"+r.id]:roomTern(r);return(TERN.indexOf(n)+1)+" "+esc(n)})()}</span>`}</div>
-  ${its.length?`<div class="pgits">${its.map(t=>`<label class="pgit${(x.it||{})[itKey(t)]||x.done?" on":""}"><input type="checkbox" data-pgit="${esc(r.id)}" data-ik="${esc(itKey(t))}" ${(x.it||{})[itKey(t)]||x.done?"checked":""}> ${esc(t)}</label>`).join("")}</div>`:`<p class="note" style="margin:0">No scope lines written — check the section when it's done.</p>`}
-  ${notesHTML(b,r.id)}
-  ${ml.length?`<details class="pvmat" data-mopen="${esc(b.id+"|"+r.id)}" ${matOpen.has(b.id+"|"+r.id)?"open":""}><summary><b>Materials (${ml.length})</b></summary><ul style="margin:2px 0 0;padding-left:18px">${ml.map(l=>`<li>${esc(matTxt(l))}${l.f.link?` · <a href="${esc(l.f.link)}" target="_blank" rel="noopener">link</a>`:""}</li>`).join("")}</ul></details>`:""}</div>`};
- /* order: upcoming dated work first (soonest on top) → weather → phases → finished work last, in scope order */
- const today=isoToday(),stOf=r=>(P.rooms[r.id]||{}).start||"",
-  scopeOrd=[...R.filter(r=>wxOf(r)),...PHASE.flatMap(([ph])=>R.filter(r=>!wxOf(r)&&jpPhase(r)===ph))],
-  DL=doneAtLoad.get(b.id)||(doneAtLoad.set(b.id,new Set(R.filter(r=>roomDone(b,r)).map(r=>r.id))),doneAtLoad.get(b.id)),sd=r=>DL.has(r.id),
-  DN=scopeOrd.filter(sd),UP=R.filter(r=>!sd(r)&&stOf(r)>=today).sort((a,c)=>stOf(a).localeCompare(stOf(c))),skip=new Set([...DN,...UP]);
- const groups=[["📅 Coming up — scheduled",UP,"uphead"],["☂ Weather-dependent — priority, do these first",R.filter(r=>wxOf(r)&&!skip.has(r)),"wxhead"]].concat(PHASE.map(([ph])=>[ph,R.filter(r=>!wxOf(r)&&!skip.has(r)&&jpPhase(r)===ph),""])).filter(g=>g[1].length),
-  doneHTML=DN.length?`<div class="grp g-dnhead"><div class="thead dnhead">✓ Completed</div>${DN.map(sec).join("")}</div>`:"",
-  body=groups.map(([ph,rs,c])=>`<div class="grp g-${c||"ph"}"><div class="thead ${c}">${esc(ph)}</div>${rs.map(sec).join("")}</div>`).join("");
- const rest=L.filter(l=>l.q>0&&l.f.status!=="reuse"&&!used.has(l.f.id)),reuse=L.filter(l=>l.f.status==="reuse"),hk=l=>"f"+l.f.id,hdn=rest.filter(l=>H2[hk(l)]).length;
+/* ===== Scope of work in the order the work actually happens — by trade across the whole house, not room by room ===== */
+const XP=[["demo","Clean out & demo"],["ext","Exterior & roof"],["rough","Rough-ins — plumbing, electrical, HVAC"],["prep","Drywall, patch & prep"],["paint","Paint"],["floor","Flooring"],["kb","Kitchen & bath install"],["fin","Finishing touches"],["other","Other work"],["clean","Final clean & punch list"]];
+const XPN=Object.fromEntries(XP);
+function xphase(text,r){const t=" "+String(text||"").toLowerCase()+" ",ty=String((r&&r.type)||"").toLowerCase(),nm=String((r&&r.name)||"").toLowerCase();
+ if(/\b(demo|demolish|tear (out|off)|gut|remove|removal|haul|dumpster|clean ?out|trash ?out|junk)/.test(t))return"demo";
+ if(/roof|attic|exterior|landscap|yard/.test(ty)||/\b(roof|shingle|gutter|downspout|siding|soffit|fascia|landscap|driveway|concrete|porch|deck|fence|mulch|power ?wash|exterior|tuckpoint|chimney)/.test(t))return"ext";
+ if(/\b(outlet cover|switch cover|cover plate|plates?\b|covers?\b|smoke|co2|co detector|detector|door ?stop|tp holder|toilet paper|towel|blinds?|curtain|mirror|house number|mailbox)/.test(t))return"fin";
+ if(/\b(paint|prime|primer|stain)/.test(t))return"paint";
+ if(/\b(floor|flooring|lvp|lvt|carpet|laminate|hardwood|subfloor|baseboard|quarter round|transition)/.test(t))return"floor";
+ if(/\b(cabinet|counter|vanit|toilet|tub|shower|surround|sink|faucet|backsplash|reglaz|appliance|range|stove|fridge|refrigerator|dishwasher|microwave|disposal|medicine)/.test(t))return"kb";
+ if(/\b(light|fixture|fan|bulb|door|trim|casing|closet|shelf|shelving|hardware|knob|handle|lock)/.test(t))return"fin";
+ if(/\b(plumb|pipe|drain|leak|water heater|hot water|furnace|hvac|duct|a\/c|condenser|electric|wiring|wire|panel|breaker|circuit|outlet|gfci|receptacle|switch|sewer|gas|vent|thermostat|sump)/.test(t))return"rough";
+ if(/\b(drywall|patch|mud|tape|sand|skim|caulk|texture|insulat|plaster|hole|crack)/.test(t))return"prep";
+ if(/\b(clean|punch|walk ?through|touch ?up)/.test(t))return"clean";
+ if(/clean out|demo/.test(ty+" "+nm))return"demo";if(/kitchen|bath/.test(ty))return"kb";if(/plumb|electric|mechanic|hvac/.test(ty))return"rough";
+ return"other"}
+/* every task line on the house, each tagged with its trade phase */
+function xpTasks(b){const P=((b.prog||{}).rooms)||{},out=[];
+ for(const r of progRooms(b)){const x=P[r.id]||{},its=scopeItems(r);
+  if(!its.length){out.push({r,ph:xphase(r.name,r),text:"",whole:1,done:roomDone(b,r)});continue}
+  for(const t of its){const k=itKey(t);out.push({r,ph:xphase(t,r),text:t,k,done:!!(x.done||(x.it||{})[k])})}}
+ return out}
+function xpPhases(b){const T=xpTasks(b),P=((b.prog||{}).rooms)||{};return XP.map(([k,n])=>{const t=T.filter(o=>o.ph===k),x=P["ph:"+k]||{};return{k,n,t,x,done:t.length>0&&t.every(o=>o.done),wx:t.some(o=>wxOf(o.r))||k==="ext"&&t.length>0}}).filter(p=>p.t.length)}
+/* dates, schedule notes and + Notes that were put on a room before the scope went by trade move to that room's phase (once) */
+function xpMigrate(b){const P=progOf(b);let moved=false;for(const r of b.rooms||[]){const x=P.rooms[r.id];if(!x||x.mig||!(x.start||x.snote||(x.notes||[]).length))continue;
+ const its=scopeItems(r),ph=its.length?xphase(its[0],r):xphase(r.name,r),y=P.rooms["ph:"+ph]=P.rooms["ph:"+ph]||{};
+ if(x.start&&(!y.start||x.start<y.start))y.start=x.start;if(x.snote)y.snote=[y.snote,x.snote].filter(Boolean).join(" · ");
+ if((x.notes||[]).length){y.notes=(y.notes||[]).concat(x.notes).sort((a,c)=>String(a.at).localeCompare(String(c.at)))}
+ delete x.start;delete x.snote;delete x.notes;x.mig=1;moved=true}
+ if(moved)save(b)}
+const doneAtLoadPh=new Map();
+function pjBody(b){xpMigrate(b);const P=progOf(b),PH=xpPhases(b),T=PH.flatMap(p=>p.t),pp=progPct(b)||{n:0,of:0,amt:0,tot:0,pct:0},L=tkLines(b),H2=P.house=P.house||{},today=isoToday(),hk=l=>"f"+l.f.id;
+ const mats=L.filter(l=>l.q>0&&l.f.status!=="reuse"),matPh=l=>xphase([l.f.cat,l.f.product,l.f.where].filter(Boolean).join(" "),null),reuse=L.filter(l=>l.f.status==="reuse");
+ const tdone=T.filter(o=>o.done).length;
+ const sec=p=>{const x=p.x,ml=mats.filter(l=>{const m=matPh(l);return m===p.k||(m==="other"&&p.k==="fin")}),got=p.t.filter(o=>o.done).length;
+  const who=[...new Map(p.t.map(o=>{const w=whoOf(o.r,b);return[w.who,w]})).values()];
+  return`<div class="pvsec${p.done?" dn":""}"><label class="pgc"><input type="checkbox" data-phdone="${esc(p.k)}" ${p.done?"checked":""}><span><b>${esc(p.n)}</b>${p.wx?' <span title="Weather-dependent">☂</span>':""} ${x.start&&!p.done?`<span class="stbadge">${(()=>{const d=new Date(x.start+"T12:00:00");return DOW[d.getDay()]+" "+fmtD(x.start)})()}</span> `:""}<span class="note">${p.done?"✓ Done":`${got}/${p.t.length} done`}</span></span></label>
+  <div class="pvsched"><label>Starts <input type="date" data-sdate="ph:${esc(p.k)}" value="${esc(x.start||"")}"></label><input data-snote="ph:${esc(p.k)}" value="${esc(x.snote||"")}" placeholder="Schedule note (e.g. dumpster drop)"></div>
+  <div class="pvmeta"><span><b>Who:</b> ${who.map(w=>esc(w.who)+(w.ph?" · "+esc(w.ph):"")).join(" &nbsp;|&nbsp; ")}</span></div>
+  <div class="pgits">${p.t.map(o=>`<label class="pgit${o.done?" on":""}">${o.whole?`<input type="checkbox" data-pgdone="${esc(o.r.id)}" ${o.done?"checked":""}>`:`<input type="checkbox" data-pgit="${esc(o.r.id)}" data-ik="${esc(o.k)}" ${o.done?"checked":""}>`} <span><span class="rtag${wxOf(o.r)?" wx":""}">${esc(o.r.unit?o.r.unit+" — ":"")}${esc(o.r.name)}</span> ${o.whole?`<span class="note">all work in this section</span>`:esc(o.text)}</span></label>`).join("")}</div>
+  ${notesHTML(b,"ph:"+p.k)}
+  ${ml.length?`<details class="pvmat" data-mopen="${esc(b.id+"|ph:"+p.k)}" ${matOpen.has(b.id+"|ph:"+p.k)?"open":""}><summary><b>Materials (${ml.length})</b> <span class="note">${ml.filter(l=>H2[hk(l)]).length} of ${ml.length} installed</span></summary><div class="pgits">${ml.map(l=>`<label class="pgit${H2[hk(l)]?" on":""}"><input type="checkbox" data-pgh="${esc(hk(l))}" ${H2[hk(l)]?"checked":""}> ${esc(matTxt(l))}${l.f.where&&!l.f.house?` <span class="note">· ${esc(l.f.where)}</span>`:""}${l.f.link?` · <a href="${esc(l.f.link)}" target="_blank" rel="noopener">link</a>`:""}</label>`).join("")}</div></details>`:""}</div>`};
+ /* order: upcoming dated phases (soonest first) → weather → the trade order → finished phases last (after a refresh) */
+ const DL=doneAtLoadPh.get(b.id)||(doneAtLoadPh.set(b.id,new Set(PH.filter(p=>p.done).map(p=>p.k))),doneAtLoadPh.get(b.id)),sd=p=>DL.has(p.k);
+ const UP=PH.filter(p=>!sd(p)&&(p.x.start||"")>=today&&p.x.start).sort((a,c)=>a.x.start.localeCompare(c.x.start)),WX=PH.filter(p=>!sd(p)&&!UP.includes(p)&&p.wx),REST=PH.filter(p=>!sd(p)&&!UP.includes(p)&&!WX.includes(p)),DN=PH.filter(sd);
+ const grp=(title,list,c)=>list.length?`<div class="grp g-${c||"ph"}"><div class="thead ${c}">${esc(title)}</div>${list.map(sec).join("")}</div>`:"";
  const na=(b.rooms||[]).filter(r=>r.na);
  return`
  <div class="dgrid lvstats"><div class="dstat"><span>Labor</span><b>${money(total(b))}</b></div><div class="dstat"><span>Materials (est.)</span><b>${money(matsAll(b))}</b></div><div class="dstat"><span>Materials (actual)</span><b>${matsActual(b)?money(matsActual(b)):"—"}</b></div><div class="dstat"><span>Contingency ${contPct(b)}%</span><b>${money(contAmt(b))}</b></div><div class="dstat"><span>Total project</span><b>${money(allIn(b))}</b></div></div>
  ${rcptHTML(b)}
- <div class="pgbar" style="margin-top:10px"><div class="pgtrack"><div style="width:${pp.pct}%"></div></div><b>${pp.pct}% complete</b><span class="note">${pp.n} of ${pp.of} sections done${pp.tot?` · ${money(pp.amt)} of ${money(pp.tot)} labor`:""}</span></div>
-${R.some(r=>stOf(r))?"":`<p class="note">Add a start date to a section and it moves to the top until that day.</p>`}
+ <div class="pgbar" style="margin-top:10px"><div class="pgtrack"><div style="width:${pp.pct}%"></div></div><b>${pp.pct}% complete</b><span class="note">${tdone} of ${T.length} tasks done${pp.tot?` · ${money(pp.amt)} of ${money(pp.tot)} labor`:""}</span></div>
+ ${PH.some(p=>p.x.start)?"":`<p class="note">Add a start date to a phase and it moves to the top until that day.</p>`}
  <div class="pvsec"><b>Job notes</b>${notesHTML(b,"_job")}</div>
- ${R.length?body:`<p class="note">No sections with work yet.</p>`}
- ${rest.length?`<div class="thead">Whole house — finishes &amp; must-haves</div><details class="pvsec pvmatbox${hdn===rest.length?" dn":""}" data-mopen="${esc(b.id+"|_house")}" ${matOpen.has(b.id+"|_house")?"open":""}><summary><b>Materials (${rest.length})</b> <span class="note">${hdn} of ${rest.length} installed</span></summary><div class="pgits">${rest.map(l=>`<label class="pgit${H2[hk(l)]?" on":""}"><input type="checkbox" data-pgh="${esc(hk(l))}" ${H2[hk(l)]?"checked":""}> ${esc(matTxt(l))}${l.f.link?` · <a href="${esc(l.f.link)}" target="_blank" rel="noopener">link</a>`:""}</label>`).join("")}</div></details>`:""}
- ${doneHTML}
+ ${PH.length?grp("📅 Coming up — scheduled",UP,"uphead")+grp("☂ Weather-dependent — priority, do these first",WX,"wxhead")+(REST.length?`<div class="grp g-ph">${REST.map(sec).join("")}</div>`:"")+grp("✓ Completed",DN,"dnhead"):`<p class="note">No work written yet.</p>`}
  ${reuse.length?`<p class="note"><b>Reusing:</b> ${reuse.map(l=>esc(l.f.cat+(l.f.product?" ("+l.f.product+")":""))).join(", ")}</p>`:""}
  ${na.length?`<p class="note"><b>Not needed on this house:</b> ${na.map(r=>esc(r.name)).join(", ")}</p>`:""}
- <p class="note">Check each line as it's done; checking a section name checks all of it and stamps today's date. These same checks drive ${esc(settings.gcName||"GC")}'s "safe to pay" amount and the Job Plan PDF.</p>`}
+ <p class="note">The scope runs in the order the work happens — demo, rough-ins, prep, paint, flooring, installs, finishing — with every room's work for that trade together. Check lines as they're done; checking a phase checks all of it. These same checks drive ${esc(settings.gcName||"GC")}'s "safe to pay" amount.</p>`}
 function lenderHTML(b){const D=b.draws=b.draws||{},W=D.list=D.list||[],T=b.tern||{},AP=T.approved,L=ternLines(b).filter(l=>l.amt>0),pp=laborFinal(b)?progPct(b):null;
  const ap=AP?num(AP.total):L.reduce((s,l)=>s+l.amt,0),per={};for(const l of L)per[l.id]={rq:0,rc:0};let lump={rq:0,rc:0};
  for(const w of W){if(w.lines&&Object.keys(w.lines).length){for(const id in w.lines){(per[id]=per[id]||{rq:0,rc:0});per[id].rq+=num(w.lines[id].rq);per[id].rc+=num(w.lines[id].rc)}}else{lump.rq+=num(w.amt);lump.rc+=num(w.got)}}
@@ -1372,6 +1401,10 @@ ed.addEventListener("click",async e=>{const t=e.target.closest("button");if(!t||
  try{const b64=b64of(new Uint8Array(doc.output("arraybuffer")));await mcp.callTool("Gmail","send_message",{to:[to],subject:`1HO Bid — ${b.address} — ${money(allIn(b))} [${b.id}]`,body:`Final Scope of Work for ${b.address}\n\nLabor: ${money(total(b))}\nMaterials: ${money(matsAll(b))}\nContingency (${contPct(b)}%): ${money(contAmt(b))}\nTotal project cost: ${money(allIn(b))}\n\nPDF attached.`,htmlBody:`<div style="font-family:Arial,sans-serif;color:#0b2330"><h2 style="color:#034B68;margin:0 0 6px">Final Scope of Work — ${esc(b.address)}</h2><table style="font-size:15px;border-collapse:collapse"><tr><td style="padding:3px 16px 3px 0;color:#567080">Labor</td><td style="text-align:right">${money(total(b))}</td></tr><tr><td style="padding:3px 16px 3px 0;color:#567080">Materials</td><td style="text-align:right">${money(matsAll(b))}</td></tr><tr><td style="padding:3px 16px 3px 0;color:#567080">Contingency (${contPct(b)}%)</td><td style="text-align:right">${money(contAmt(b))}</td></tr><tr><td style="padding:6px 16px 3px 0;font-weight:700">Total project cost</td><td style="text-align:right;font-weight:800;color:#034B68">${money(allIn(b))}</td></tr></table><p style="color:#567080">Full scope attached as a PDF.</p></div>`,attachments:[{content:b64,filename:finalName(b),mimeType:"application/pdf"}]});
   t.textContent="Sent ✓";st.textContent="Sent to "+to}
  catch(x){t.disabled=false;t.textContent="Try again";st.textContent="Couldn't send — "+((x&&x.message)||"check your connection")}});
+ed.addEventListener("change",e=>{const t=e.target;if(t.dataset.phdone===undefined)return;const b=cur();if(!b)return;const P=progOf(b),ph=xpPhases(b).find(p=>p.k===t.dataset.phdone);if(!ph)return;
+ for(const o of ph.t){const x=P.rooms[o.r.id]=P.rooms[o.r.id]||{};x.it=x.it||{};if(o.whole)x.done=t.checked;else{x.it[o.k]=t.checked;if(!t.checked)x.done=false}}
+ for(const r of new Set(ph.t.map(o=>o.r))){const x=P.rooms[r.id],dn=roomDone(b,r);x.doneAt=dn?(x.doneAt||isoToday()):"";(b.wxDone=b.wxDone||{})[r.id]=dn}
+ save(b);const y=scrollY;render();renderList();scrollTo(0,y)});
 ed.addEventListener("change",e=>{const t=e.target,d=t.dataset;if(d.pgdone===undefined&&d.pgit===undefined)return;const b=cur();if(!b)return;const P=progOf(b);
  const id=d.pgdone!==undefined?d.pgdone:d.pgit,x=P.rooms[id]=P.rooms[id]||{},r=b.rooms.find(z=>z.id===id);x.it=x.it||{};
  if(d.pgdone!==undefined){x.done=t.checked;if(r)for(const it of scopeItems(r))x.it[itKey(it)]=t.checked}
