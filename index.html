@@ -650,13 +650,7 @@ async function readDrawApprovals(file){const C=await xlsxCells(await file.arrayB
  const out={};for(const r of rows.filter(r=>r>hdr)){const id=num(C[r][idCol]);if(!id||!Number.isInteger(id))continue;for(const [col,info] of Object.entries(cols)){const v=num(C[r][col]);const d=out[info.n]=out[info.n]||{n:info.n,date:info.date,lines:{},cols:0};if(v){d.lines[id]=(d.lines[id]||0)+v}}}
  for(const [col,info] of Object.entries(cols))out[info.n].cols++;return Object.values(out).sort((a,c)=>a.n-c.n)}
 const apOf=x=>x&&has(x.ap)?num(x.ap):null;
-async function drawXlsx(b,k){const W=((b.draws||{}).list)||[],w=W[k];const zip=await JSZip.loadAsync(await ternXlsx(b));let x=await zip.file("xl/worksheets/sheet1.xml").async("string");
- const L=ternLines(b),cols=[];W.slice(0,k).forEach((p,j)=>{if(p.lines&&Object.keys(p.lines).length)cols.push({h:`Draw #${j+1} ${Object.values(p.lines).some(z=>has(z.ap))?"approved":"received"}`,d:p.recv||p.req||"",v:id=>{const z=(p.lines||{})[id];return z?(has(z.ap)?num(z.ap):num(z.rc)):0}})});
- cols.push({h:`Draw #${k+1} REQUEST`,d:w.req||isoToday(),v:id=>num(((w.lines||{})[id]||{}).rq)});
- const CL=i=>String.fromCharCode(69+i);/* E, F, G, … */
- if(cols.length>3)x=x.replace('<col min="8" max="16384" width="9" style="1"/>',`<col min="8" max="${4+cols.length}" width="14.25" style="23" customWidth="1"/><col min="${5+cols.length}" max="16384" width="9" style="1"/>`);
- cols.forEach((c,i)=>{const col=CL(i);x=xSet(x,col+"8",c.h,19);x=xSet(x,col+"9",c.d?fmtD(c.d):"",22);let t=0;for(const l of L){const v=c.v(l.id);if(v){x=xSet(x,col+(l.id+9),v,23);t+=v}}x=xSet(x,col+"103",t,26)});
- zip.file("xl/worksheets/sheet1.xml",x);return zip.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})}
+async function drawXlsx(b,k){return ternXlsx(b,k)}
 const fnAddr=b=>String(b.address||b.id).replace(/[\\/:*?"<>|]/g,"");
 async function toDrive(b,name,blob){const r=await BDcall("saveTernus",{id:b.id,name,b64:await blobB64(blob),fileId:""});return{url:r.url,name,folder:r.folder}}
 async function readTernusXlsx(file){if(!window.JSZip)throw new Error("Excel tools didn't load — refresh and try again");const zip=await JSZip.loadAsync(await file.arrayBuffer());
@@ -669,10 +663,15 @@ async function readTernusXlsx(file){if(!window.JSZip)throw new Error("Excel tool
   if(t==="s")v=SS[+((inner.match(/<v>([^<]*)<\/v>/)||[])[1])];else if(t==="inlineStr")v=dec([...inner.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(x=>x[1]).join(""));else{const vv=(inner.match(/<v>([^<]*)<\/v>/)||[])[1];v=vv==null?"":(t==="str"?dec(vv):vv)}
   (cells[row]=cells[row]||{})[col]=v}
  const lines=[];let total=null;for(const r of Object.keys(cells).map(Number).sort((a,b)=>a-b)){const c=cells[r];if(/total cost/i.test(String(c.C||""))&&c.D!=null&&c.D!==""){total=num(c.D);continue}if(r<10)continue;
-  let id=parseInt(c.A);const nm=String(c.B||"").trim();if(!(id>=1&&id<=TERN.length)){const k=TERN.findIndex(n=>n.toLowerCase()===nm.toLowerCase());id=k>=0?k+1:NaN}
-  const amt=num(c.D);if(id>=1&&id<=TERN.length&&amt)lines.push({id,amt,desc:String(c.C||"").trim()})}
+  let id=parseInt(c.A);const nm=String(c.B||"").trim();if(!(id>=1&&id<=TERN.length)&&nm)id=ternGuess(nm,String(c.C||""));
+  const amt=num(c.D);if(id>=1&&id<=TERN.length&&amt){const ex=lines.find(x=>x.id===id);if(ex){ex.amt+=amt;const d=String(c.C||nm).trim();if(d)ex.desc=[ex.desc,d].filter(Boolean).join("\n")}else lines.push({id,amt,desc:String(c.C||"").trim()||(parseInt(c.A)?"":nm)})}}
  if(!lines.length)throw new Error("No approved lines found — is this Ternus's Rehab Budget sheet?");
  const sum=lines.reduce((s,x)=>s+x.amt,0);return{lines,total:total??sum,sum,hdr:{sqft:cells[3]?.E,months:cells[6]?.C}}}
+/* a row Ternus (or you) added without an ID — "Central Air Unit" → HVAC-A/C */
+function ternGuess(nm,desc){const t=(nm+" "+desc).toLowerCase(),k=TERN.findIndex(n=>n.toLowerCase()===nm.toLowerCase());if(k>=0)return k+1;
+ const KW=[[/central air|\ba\/?c\b|air condition|condenser|mini ?split/,"HVAC-A/C"],[/furnace|boiler/,"HVAC-Furnace / Boiler"],[/duct/,"HVAC-Duct, or Baseboard Work"],[/hvac/,"HVAC"],[/water heater|hot water/,"Hot Water Heater"],[/panel|wiring/,"Electrical Panel / General Wiring"],[/fan|light fixture|lighting/,"Electrical Fan / Light Fixtures"],[/outlet|receptacle|switch/,"Electrical Receptacles / Switches"],[/smoke|co2|detector/,"Other"],[/roof/,"Roofing Replace"],[/gutter/,"Gutters & Downspout"],[/siding/,"Siding / Stucco"],[/window/,"Windows"],[/carpet/,"Flooring Carpeting"],[/lvp|vinyl|laminate/,"Flooring Vinyl / Laminate"],[/paint/,"Painting Interior"],[/cabinet/,"Kitchen Cabinetry"],[/counter/,"Kitchen Countertops"],[/drywall/,"Drywall Remove & Replace"],[/demo|trash|dumpster/,"Demo & Trash Out"],[/landscap/,"Landscaping"],[/door/,"Doors Interior"],[/vanity/,"Bathroom Vanity / Sink"],[/toilet/,"Bathroom Toilet"],[/tub|shower/,"Bathroom Tub / Shower / Surround"],[/plumb/,"Plumbing Other"],[/exterior/,"Other Exterior"]];
+ for(const [re,n] of KW)if(re.test(t))return TERN.indexOf(n)+1;
+ const w=s=>new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter(x=>x.length>2));const a=w(nm);let best=0,bi=-1;TERN.forEach((n,i)=>{const b=w(n);let c=0;for(const x of a)if(b.has(x))c++;if(c>best){best=c;bi=i}});return bi>=0?bi+1:TERN.indexOf("Other Interior")+1}
 function ternAddr(b){const a=String(b.address||"").trim(),SUF=/^(.*?\b(?:Ave|Avenue|St|Street|Rd|Road|Dr|Drive|Blvd|Ln|Lane|Ct|Court|Pl|Place|Way|Pkwy|Ter|Terrace|Cir|Circle|Hwy|Trl|Trail)\.?)\s+(.+)$/i;if(a.includes(",")){const i=a.indexOf(","),first=a.slice(0,i).trim(),rest=a.slice(i+1).trim(),m=first.match(SUF);return m?[m[1],m[2]+", "+rest]:[first,rest]}
  const m=a.match(/^(.*?\b(?:Ave|Avenue|St|Street|Rd|Road|Dr|Drive|Blvd|Ln|Lane|Ct|Court|Pl|Place|Way|Pkwy|Ter|Terrace|Cir|Circle|Hwy|Trl)\.?)\s+(.+)$/i);return m?[m[1],m[2]]:[a,""]}
 function ternHdr(b){const T=b.tern||{},h=H(b),[st,csz]=ternAddr(b),bath=h.F+0.5*h.Hb;
@@ -723,27 +722,35 @@ function xSet(x,ref,val,style,ht){const rn=ref.match(/\d+/)[0];const re=new RegE
  return x.replace(m[0],row)}
 const xHt=(t,chars)=>Math.max(21.75,String(t).split("\n").reduce((n,l)=>n+Math.max(1,Math.ceil(l.length/chars)),0)*15+4);
 /* ===== the Ternus scope of work lives in Drive (the house's Props folder) and updates itself whenever the lender scope changes ===== */
-const ternHash=b=>{const T=Object.assign({},b.tern||{});delete T.drive;return JSON.stringify([b.address,T,ternLines(b).map(l=>[l.id,l.amt,l.desc||"",(l.srcs||[]).map(x=>[x.amt,x.desc||x.label||""])])])};
+const ternHash=b=>{const T=Object.assign({},b.tern||{});delete T.drive;return JSON.stringify([b.address,T,(((b.draws||{}).list)||[]).map(w=>[w.req,w.lines]),ternLines(b).map(l=>[l.id,l.amt,l.desc||"",(l.srcs||[]).map(x=>[x.amt,x.desc||x.label||""])])])};
 const ternSyncT={},ternBusy={};
 function ternSyncSoon(b){if(!b||noLender(b)||!laborFinal(b)||!ternLines(b).some(l=>l.amt>0))return;const D=(b.tern||{}).drive;if(D&&D.hash===ternHash(b))return;clearTimeout(ternSyncT[b.id]);ternSyncT[b.id]=setTimeout(()=>ternSync(b.id),5000);ternDriveRefresh(b.id,"pending")}
 const blobB64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=rej;r.readAsDataURL(blob)});
 async function ternSync(id,force){const b=bids.find(x=>x.id===id);if(!b||ternBusy[id])return;const h=ternHash(b),D0=(b.tern||{}).drive;if(!force&&D0&&D0.hash===h)return;ternBusy[id]=1;ternDriveRefresh(id,"busy");
- try{const blob=await ternXlsx(b),b64=await blobB64(blob),name="Ternus Scope of Work - "+String(b.address||b.id).replace(/[\\/:*?"<>|]/g,"")+".xlsx";
+ try{const blob=await ternXlsx(b),b64=await blobB64(blob),name="Ternus SOW - "+String(b.address||b.id).replace(/[\\/:*?"<>|]/g,"")+".xlsx";
   const r=await BDcall("saveTernus",{id:b.id,name,b64,fileId:(D0||{}).fileId||""});
   b.tern=b.tern||{};b.tern.drive={fileId:r.fileId,url:r.url,folder:r.folder,folderUrl:r.folderUrl,at:new Date().toISOString(),hash:h};save(b);ternDriveRefresh(id)}
  catch(e){ternDriveRefresh(id,"err",(e&&e.message)||"")}finally{delete ternBusy[id]}}
 function ternDriveHTML(b,st,msg){const D=(b.tern||{}).drive;if(noLender(b))return"";
  const when=D&&D.at?new Date(D.at).toLocaleString([],{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
  const status=st==="busy"?"Updating the Drive file…":st==="pending"?"Changes saved — updating the Drive file in a few seconds…":st==="err"?`<span style="color:#a3361f">Couldn't update the Drive file${msg?" — "+esc(msg):""}.</span>`:D?`Up to date · ${esc(when)}${D.hash!==ternHash(b)?" · <b>needs update</b>":""}`:laborFinal(b)?"Not in Drive yet":"Goes to Drive once the labor bid is final";
- return`<div class="tdrive"><span class="tdi">📄</span><div><b>Ternus Scope of Work in Drive</b><div class="note">${status}${D&&D.folder?` · in <a href="${esc(D.folderUrl||D.url)}" target="_blank" rel="noopener">${esc(D.folder)}</a>`:""}${((b.tern||{}).approved||{}).drive?` · <a href="${esc(b.tern.approved.drive.url)}" target="_blank" rel="noopener">Ternus's approved original</a>`:""}</div></div><div class="tda">${D?`<a class="pri tdbtn" href="${esc(D.url)}" target="_blank" rel="noopener">Open in Drive</a>`:""}${laborFinal(b)?`<button class="ghost" data-tsync="${esc(b.id)}">${D?"Update now":"Put it in Drive"}</button>`:""}</div></div>`}
+ return`<div class="tdrive"><span class="tdi">📄</span><div><b>Ternus SOW in Drive</b><div class="note">${status}${D&&D.folder?` · in <a href="${esc(D.folderUrl||D.url)}" target="_blank" rel="noopener">${esc(D.folder)}</a>`:""}${((b.tern||{}).approved||{}).drive?` · <a href="${esc(b.tern.approved.drive.url)}" target="_blank" rel="noopener">Ternus's approved original</a>`:""}</div></div><div class="tda">${D?`<a class="pri tdbtn" href="${esc(D.url)}" target="_blank" rel="noopener">Open in Drive</a>`:""}${laborFinal(b)?`<button class="ghost" data-tsync="${esc(b.id)}">${D?"Update now":"Put it in Drive"}</button>`:""}</div></div>`}
 function ternDriveRefresh(id,st,msg){if(!cur()||cur().id!==id)return;const b=cur();document.querySelectorAll(".tdslot").forEach(x=>x.innerHTML=ternDriveHTML(b,st,msg))}
 document.addEventListener("click",e=>{const t=e.target.closest("[data-tsync]");if(!t)return;e.preventDefault();ternSync(t.dataset.tsync,true)});
-async function ternXlsx(b){if(!window.JSZip)throw new Error("Excel tools didn't load — refresh and try again");const zip=await JSZip.loadAsync(TERN_TPL,{base64:true});
+/* which draw is "this" request: the first one Ternus hasn't approved or paid yet */
+function drawCols(b,k){const W=((b.draws||{}).list)||[];if(k==null){k=W.findIndex(w=>dAp(w)===null&&!dGot(w)&&dAmt(w)>0);if(k<0)k=null}
+ const drawnBy=id=>W.reduce((s,w,j)=>{if(k!=null&&j>=k)return s;const z=(w.lines||{})[id];if(!z)return s;const a=has(z.ap)?num(z.ap):num(z.rc);return s+a},0);
+ const req=id=>k==null?0:num((((W[k]||{}).lines||{})[id]||{}).rq);return{k,drawnBy,req,date:k!=null?(W[k].req||isoToday()):""}}
+async function ternXlsx(b,k){if(!window.JSZip)throw new Error("Excel tools didn't load — refresh and try again");const zip=await JSZip.loadAsync(TERN_TPL,{base64:true});
  let x=await zip.file("xl/worksheets/sheet1.xml").async("string");const {v}=ternHdr(b),T=b.tern||{},nm=s=>{const n=num(s);return has(s)&&String(n)===String(s).trim()?n:String(s||"")};
  x=xSet(x,"C3",v("borrower"));x=xSet(x,"C4",v("street"));x=xSet(x,"C5",v("csz"));x=xSet(x,"C6",nm(v("months")));
  for(const [r,a,c] of [[3,"sqft","sqftA"],[4,"ptype","ptypeA"],[5,"beds","bedsA"],[6,"baths","bathsA"]]){x=xSet(x,"E"+r,nm(v(a)),5);x=xSet(x,"F"+r,nm(v(c)),5)}
  const narr=has(T.narr)?T.narr:ternNarr(b);x=xSet(x,"C7",narr,null,Math.max(134.25,xHt(narr,80)));
- for(const l of ternLines(b)){const r=l.id+9;x=xSet(x,"C"+r,l.desc,1,xHt(l.desc,75));x=xSet(x,"D"+r,l.amt,23)}
+ const AP0=(b.tern||{}).approved,DC=drawCols(b,k);let tE=0,tF=0,tG=0;
+ x=xSet(x,"E8","Drawn to date",19);x=xSet(x,"E9","approved / received",22);x=xSet(x,"F8",DC.k!=null?`Draw #${DC.k+1} REQUEST`:"Draw request",19);x=xSet(x,"F9",DC.date?fmtD(DC.date):"",22);x=xSet(x,"G8","Left to request",19);x=xSet(x,"G9","after this draw",22);
+ for(const l of ternLines(b)){if(AP0&&l.notApproved&&!l.amt)continue;const r=l.id+9;x=xSet(x,"C"+r,l.desc,1,xHt(l.desc,75));x=xSet(x,"D"+r,l.amt,23);
+  if(l.amt||DC.drawnBy(l.id)||DC.req(l.id)){const e=DC.drawnBy(l.id),f=DC.req(l.id),g=l.amt-e-f;if(e)x=xSet(x,"E"+r,e,23);if(f)x=xSet(x,"F"+r,f,23);x=xSet(x,"G"+r,g,23);tE+=e;tF+=f;tG+=g}}
+ x=xSet(x,"E103",tE,26);x=xSet(x,"F103",tF,26);x=xSet(x,"G103",tG,26);
  x=x.replace(/(<c r="D103"[^>]*><f>[^<]*<\/f>)<v>[^<]*<\/v>/,"$1");zip.file("xl/worksheets/sheet1.xml",x);
  let w=await zip.file("xl/workbook.xml").async("string");w=w.replace(/<calcPr([^>]*?)\/>/,(m0,a)=>`<calcPr${a.replace(/ fullCalcOnLoad="\d"/,"")} fullCalcOnLoad="1"/>`);zip.file("xl/workbook.xml",w);
  return zip.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})}
