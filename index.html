@@ -631,8 +631,9 @@ function ternLines(b){const T=b.tern||{},map=T.map||{},A=T.amt||{},by={};
  const cid=TERN.indexOf(TCONT)+1,tp=tPct(b),cb=Math.round(L.reduce((s,l)=>s+l.base,0)*tp/100),ca=has(A[cid])?num(A[cid]):Math.round(L.reduce((s,l)=>s+l.amt,0)*tp/100);
  if(ca||cb)L.push({name:TCONT,id:cid,base:cb,amt:ca,srcs:[{k:"C",label:`Ternus contingency (${tp}% of the lender lines)`,amt:ca,desc:`${tp}% contingency for feasibility`,def:TCONT}]});
  const AP=T.approved;if(AP&&(AP.lines||[]).length){const am={};for(const x of AP.lines)am[x.id]=x;L=L.filter(l=>l.name!==TCONT);
-  for(const l of L){const a=am[l.id];if(a){l.amt=num(a.amt);l.approved=true;l.adesc=a.desc||""}else{l.amt=0;l.notApproved=true}}
-  for(const x of AP.lines)if(!L.some(l=>l.id===x.id))L.push({name:TERN[x.id-1]||("Line "+x.id),id:x.id,base:0,amt:num(x.amt),srcs:[],approved:true,adesc:x.desc||""});}
+  /* after Ternus approves: their amounts, unless you've typed a change on that line (or added a line) since */
+  for(const l of L){const a=am[l.id],ov=has(A[l.id]);if(a){l.apAmt=num(a.amt);l.amt=ov?num(A[l.id]):num(a.amt);l.approved=true;l.adesc=a.desc||"";l.changed=ov&&num(A[l.id])!==num(a.amt)}else{l.amt=ov?num(A[l.id]):0;l.notApproved=!ov||!num(A[l.id]);l.changed=ov&&num(A[l.id])>0;l.apAmt=0}}
+  for(const x of AP.lines)if(!L.some(l=>l.id===x.id)){const ov=has(A[x.id]);L.push({name:TERN[x.id-1]||("Line "+x.id),id:x.id,base:0,apAmt:num(x.amt),amt:ov?num(A[x.id]):num(x.amt),srcs:[],approved:true,changed:ov&&num(A[x.id])!==num(x.amt),adesc:x.desc||""})}}
  return L.sort((a,c)=>a.id-c.id).map(l=>{const auto=l.adesc||l.srcs.map(s=>s.desc).join("\n");return{...l,auto,desc:has((T.desc||{})[l.id])?T.desc[l.id]:auto}})}
 /* import Ternus's approved budget (.xlsx): reads ID / item / description / cost from their sheet */
 /* ===== Ternus draws: request file out, Ternus's approved draw back in ===== */
@@ -653,7 +654,7 @@ async function readDrawApprovals(file){const C=await xlsxCells(await file.arrayB
 const apOf=x=>x&&has(x.ap)?num(x.ap):null;
 async function drawXlsx(b,k){return ternXlsx(b,k)}
 const fnAddr=b=>String(b.address||b.id).replace(/[\\/:*?"<>|]/g,"");
-async function toDrive(b,name,blob){const r=await BDcall("saveTernus",{id:b.id,name,b64:await blobB64(blob),fileId:""});return{url:r.url,name,folder:r.folder}}
+async function toDrive(b,name,blob,srcId){const r=await BDcall("saveTernus",{id:b.id,name,b64:await blobB64(blob),fileId:"",srcId:srcId||""});return{url:r.url,name,folder:r.folder}}
 async function readTernusXlsx(file){if(!window.JSZip)throw new Error("Excel tools didn't load — refresh and try again");const zip=await JSZip.loadAsync(await file.arrayBuffer());
  const wbx=await zip.file("xl/workbook.xml")?.async("string")||"",relx=await zip.file("xl/_rels/workbook.xml.rels")?.async("string")||"";
  const rid1=(wbx.match(/<sheet [^>]*r:id="([^"]+)"/)||[])[1],tgt=((relx.match(new RegExp('Id="'+rid1+'"[^>]*Target="([^"]+)"'))||relx.match(new RegExp('Target="([^"]+)"[^>]*Id="'+rid1+'"'))||[])[1]||"worksheets/sheet1.xml").replace(/^\/?xl\//,"");
@@ -705,7 +706,7 @@ function ternHTML(b){const L=ternLines(b),{v,d}=ternHdr(b),T=b.tern||{},tot=L.re
   <div class="lcmp"><span>1HO actual cost (labor + materials) <b>${money(base)}</b></span><span>Lender lines <b>${money(lb)}</b></span><span class="${up>0?"up":""}">Difference <b>${up>=0?"+":""}${money(up)}${base?` (${up>=0?"+":""}${Math.round(up/base*100)}%)`:""}</b></span></div>
   <div class="note" style="margin-top:4px">Each line starts at the 1HO cost (gray). Type your lender amount over it. Your ${contPct(b)}% 1HO contingency isn't on this sheet.</div></div>`:""}${L.length?`
  <div class="tcopy"><button class="ghost" id="ternCopyAll">Copy all 93 lines</button><span class="note">Click cell <b>C10</b> in Ternus's sheet and paste — descriptions and amounts drop into every row.</span></div>
- <div class="tlines">${L.map(l=>`<div class="tl"><div class="tlh"><b>#${l.id} ${esc(l.name)}</b><span class="tamt"><button class="cp" data-tcp="d${l.id}">Copy text</button><button class="cp" data-tcp="a${l.id}">Copy $</button><span class="note">1HO ${money(l.base)}</span>${l.approved?`<b class="apamt">✓ ${money(l.amt)}</b>`:l.notApproved?`<b class="napamt">not in budget</b>`:`<input data-ta="${l.id}" inputmode="decimal" value="${esc(has(((b.tern||{}).amt||{})[l.id])?b.tern.amt[l.id]:"")}" placeholder="${l.name===TCONT&&!has(((b.tern||{}).amt||{})[l.id])?l.amt:l.base}" aria-label="Lender amount for ${esc(l.name)}" class="${has(((b.tern||{}).amt||{})[l.id])?"set":""}">`}${l.extra&&!T.approved?`<button class="x2" data-tx="${l.id}" aria-label="Remove line">✕</button>`:""}</span></div>
+ <div class="tlines">${L.map(l=>`<div class="tl"><div class="tlh"><b>#${l.id} ${esc(l.name)}</b><span class="tamt"><button class="cp" data-tcp="d${l.id}">Copy text</button><button class="cp" data-tcp="a${l.id}">Copy $</button><span class="note">1HO ${money(l.base)}</span>${(l.approved||l.notApproved||l.changed)?`<span class="note">${l.changed?`<b class="napamt">changed from ${money(l.apAmt)}</b>`:l.approved?`<b class="apamt">✓ approved</b>`:"not in budget"}</span>`:""}${`<input data-ta="${l.id}" inputmode="decimal" value="${esc(has(((b.tern||{}).amt||{})[l.id])?b.tern.amt[l.id]:"")}" placeholder="${l.approved?l.apAmt:l.notApproved?0:l.name===TCONT&&!has(((b.tern||{}).amt||{})[l.id])?l.amt:l.base}" aria-label="Lender amount for ${esc(l.name)}" class="${has(((b.tern||{}).amt||{})[l.id])?"set":""}">`}${l.extra&&!l.approved?`<button class="x2" data-tx="${l.id}" aria-label="Remove line">✕</button>`:""}</span></div>
   <textarea data-td="${l.id}" rows="${Math.min(6,Math.max(2,l.desc.split("\n").length+1))}" aria-label="Description for ${esc(l.name)}" placeholder="${esc(l.auto)}">${esc(has((T.desc||{})[l.id])?T.desc[l.id]:"")}</textarea>
   <div class="tsrc">${l.srcs.map(s=>`<div><span>${esc(s.label)} · ${money(s.amt)}</span><select data-tmap="${esc(s.k)}" aria-label="Ternus line for ${esc(s.label)}">${TERN.map((n,i)=>`<option value="${esc(n)}" ${n===l.name?"selected":""}>${i+1}. ${esc(n)}</option>`).join("")}</select></div>`).join("")}</div></div>`).join("")}</div>
  <div class="tadd"><select id="ternAddSel" aria-label="Add a Ternus line"><option value="">+ Add another Ternus line…</option>${TERN.map((n,i)=>L.some(l=>l.id===i+1)||n===TCONT?"":`<option value="${i+1}">${i+1}. ${esc(n)}</option>`).join("")}</select></div>
@@ -725,7 +726,7 @@ const xHt=(t,chars)=>Math.max(21.75,String(t).split("\n").reduce((n,l)=>n+Math.m
 /* ===== the Ternus scope of work lives in Drive (the house's Props folder) and updates itself whenever the lender scope changes ===== */
 const ternHash=b=>{const T=Object.assign({},b.tern||{});delete T.drive;return JSON.stringify([b.address,T,(((b.draws||{}).list)||[]).map(w=>[w.req,w.lines]),ternLines(b).map(l=>[l.id,l.amt,l.desc||"",(l.srcs||[]).map(x=>[x.amt,x.desc||x.label||""])])])};
 const ternSyncT={},ternBusy={};
-function ternSyncSoon(b){if(!b||noLender(b)||!laborFinal(b)||!ternLines(b).some(l=>l.amt>0))return;const D=(b.tern||{}).drive;if(D&&D.hash===ternHash(b))return;clearTimeout(ternSyncT[b.id]);ternSyncT[b.id]=setTimeout(()=>ternSync(b.id),5000);ternDriveRefresh(b.id,"pending")}
+function ternSyncSoon(b){if(!b||noLender(b)||!(laborFinal(b)||(b.tern||{}).drive)||!ternLines(b).some(l=>l.amt>0))return;const D=(b.tern||{}).drive;if(D&&D.hash===ternHash(b))return;clearTimeout(ternSyncT[b.id]);ternSyncT[b.id]=setTimeout(()=>ternSync(b.id),5000);ternDriveRefresh(b.id,"pending")}
 const blobB64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=rej;r.readAsDataURL(blob)});
 async function ternSync(id,force){const b=bids.find(x=>x.id===id);if(!b||ternBusy[id])return;const h=ternHash(b),D0=(b.tern||{}).drive;if(!force&&D0&&D0.hash===h)return;ternBusy[id]=1;ternDriveRefresh(id,"busy");
  try{const blob=await ternXlsx(b),b64=await blobB64(blob),name="Ternus SOW - "+String(b.address||b.id).replace(/[\\/:*?"<>|]/g,"")+".xlsx";
@@ -734,8 +735,8 @@ async function ternSync(id,force){const b=bids.find(x=>x.id===id);if(!b||ternBus
  catch(e){ternDriveRefresh(id,"err",(e&&e.message)||"")}finally{delete ternBusy[id]}}
 function ternDriveHTML(b,st,msg){const D=(b.tern||{}).drive;if(noLender(b))return"";
  const when=D&&D.at?new Date(D.at).toLocaleString([],{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
- const status=st==="busy"?"Updating the Drive file…":st==="pending"?"Changes saved — updating the Drive file in a few seconds…":st==="err"?`<span style="color:#a3361f">Couldn't update the Drive file${msg?" — "+esc(msg):""}.</span>`:D?`Up to date · ${esc(when)}${D.hash!==ternHash(b)?" · <b>needs update</b>":""}`:laborFinal(b)?"Not in Drive yet":"Goes to Drive once the labor bid is final";
- return`<div class="tdrive"><span class="tdi">📄</span><div><b>Ternus SOW in Drive</b><div class="note">${status}${D&&D.folder?` · in <a href="${esc(D.folderUrl||D.url)}" target="_blank" rel="noopener">${esc(D.folder)}</a>`:""}${((b.tern||{}).approved||{}).drive?` · <a href="${esc(b.tern.approved.drive.url)}" target="_blank" rel="noopener">Ternus's approved original</a>`:""}</div></div><div class="tda">${D?`<a class="pri tdbtn" href="${esc(D.url)}" target="_blank" rel="noopener">Open in Drive</a>`:""}${laborFinal(b)?`<button class="ghost" data-tsync="${esc(b.id)}">${D?"Update now":"Put it in Drive"}</button>`:""}</div></div>`}
+ const status=st==="busy"?"Updating the Drive file…":st==="pending"?"Changes saved — updating the Drive file in a few seconds…":st==="err"?`<span style="color:#a3361f">Couldn't update the Drive file${msg?" — "+esc(msg):""}.</span>`:D?`Up to date · ${esc(when)}${D.hash!==ternHash(b)?" · <b>needs update</b>":""}`:"Not in Drive yet — tap Put it in Drive when the scope is ready";
+ return`<div class="tdrive"><span class="tdi">📄</span><div><b>Ternus SOW in Drive</b><div class="note">${status}${D&&D.folder?` · in <a href="${esc(D.folderUrl||D.url)}" target="_blank" rel="noopener">${esc(D.folder)}</a>`:""}${((b.tern||{}).approved||{}).drive?` · <a href="${esc(b.tern.approved.drive.url)}" target="_blank" rel="noopener">Ternus's approved original</a>`:""}</div></div><div class="tda">${D?`<a class="pri tdbtn" href="${esc(D.url)}" target="_blank" rel="noopener">Open in Drive</a>`:""}${ternLines(b).some(l=>l.amt>0)?`<button class="ghost" data-tsync="${esc(b.id)}">${D?"Update now":"Put it in Drive"}</button>`:""}</div></div>`}
 function ternDriveRefresh(id,st,msg){if(!cur()||cur().id!==id)return;const b=cur();document.querySelectorAll(".tdslot").forEach(x=>x.innerHTML=ternDriveHTML(b,st,msg))}
 document.addEventListener("click",e=>{const t=e.target.closest("[data-tsync]");if(!t)return;e.preventDefault();ternSync(t.dataset.tsync,true)});
 /* which draw is "this" request: the first one Ternus hasn't approved or paid yet */
@@ -752,8 +753,14 @@ async function ternXlsx(b,k){if(!window.JSZip)throw new Error("Excel tools didn'
  for(const l of ternLines(b)){if(AP0&&l.notApproved&&!l.amt)continue;const r=l.id+9;x=xSet(x,"C"+r,l.desc,1,xHt(l.desc,75));x=xSet(x,"D"+r,l.amt,23);
   if(l.amt||DC.drawnBy(l.id)||DC.req(l.id)){const e=DC.drawnBy(l.id),f=DC.req(l.id),g=l.amt-e-f;if(e)x=xSet(x,"E"+r,e,23);if(f)x=xSet(x,"F"+r,f,23);x=xSet(x,"G"+r,g,23);tE+=e;tF+=f;tG+=g}}
  x=xSet(x,"E103",tE,26);x=xSet(x,"F103",tF,26);x=xSet(x,"G103",tG,26);
+ /* only the lines on this house — the rest of Ternus's 93 blank lines are dropped and the rows close up (IDs stay in column A) */
+ const keep=new Set(ternLines(b).filter(l=>!(AP0&&l.notApproved&&!l.amt)&&(l.amt||DC.drawnBy(l.id)||DC.req(l.id)||String(l.desc||"").trim())).map(l=>l.id+9));
+ let nr=9;const map={};for(let r=1;r<=103;r++){if(r<10)map[r]=r;else if(r<=102){if(keep.has(r))map[r]=++nr}else map[r]=++nr}
+ x=x.replace(/<row r="(\d+)"[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g,(row,rn)=>{rn=+rn;if(!(rn in map))return rn>103?row:"";const to=map[rn];if(to===rn)return row;
+  return row.replace(/<row r="\d+"/,`<row r="${to}"`).replace(/(<c r="[A-Z]+)(\d+)"/g,(m0,a)=>`${a}${to}"`)});
+ const last=nr,tD=ternLines(b).filter(l=>keep.has(l.id+9)).reduce((q,l)=>q+num(l.amt),0);x=x.replace(/<f>SUM\(D10:D102\)<\/f><v>[^<]*<\/v>/,`<f>SUM(D10:D${Math.max(10,last-1)})</f><v>${tD}</v>`).replace(/<dimension ref="A1:G\d+"\/>/,`<dimension ref="A1:G${last}"/>`);
  x=x.replace(/(<c r="D103"[^>]*><f>[^<]*<\/f>)<v>[^<]*<\/v>/,"$1");zip.file("xl/worksheets/sheet1.xml",x);
- let w=await zip.file("xl/workbook.xml").async("string");w=w.replace(/<calcPr([^>]*?)\/>/,(m0,a)=>`<calcPr${a.replace(/ fullCalcOnLoad="\d"/,"")} fullCalcOnLoad="1"/>`);zip.file("xl/workbook.xml",w);
+ let w=await zip.file("xl/workbook.xml").async("string");w=w.replace(/\$A\$1:\$F\$103/,"$A$1:$G$"+(Object.keys(keep).length,9+keep.size+1));w=w.replace(/<calcPr([^>]*?)\/>/,(m0,a)=>`<calcPr${a.replace(/ fullCalcOnLoad="\d"/,"")} fullCalcOnLoad="1"/>`);zip.file("xl/workbook.xml",w);
  return zip.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})}
 
 /* ===== Final Scope of Work: clean one-document version of the finished bid — works for any project ===== */
@@ -1484,10 +1491,10 @@ ed.addEventListener("click",e=>{const t=e.target.closest("button");if(!t)return;
 ed.addEventListener("change",e=>{const t=e.target;if(t.dataset.fa===undefined)return;const b=cur();if(!b)return;const f=(b.finishes||[]).find(x=>x.id===t.dataset.fa);if(!f)return;f.actual=t.value.trim();if(!f.actual)delete f.actual;save(b);const y=scrollY;render();scrollTo(0,y)});
 ed.addEventListener("click",e=>{const t=e.target.closest("#useActual");if(!t)return;const b=cur();if(!b)return;const n=pushActuals(b);toast(n?`Updated ${n} price${n>1?"s":""} in ${pkgs()[b.package].name} from what you actually paid`:"Enter a quantity and actual cost on package items first")});
 ed.addEventListener("change",e=>{const t=e.target;if(t.id!=="ternImp"||!t.files||!t.files[0])return;const b=cur();if(!b)return;const f=t.files[0];t.value="";importApproved(b,f)});
-async function importApproved(b,f){
- try{const r=await readTernusXlsx(f);b.tern=b.tern||{};b.tern.approved={at:isoToday(),file:f.name,total:r.total,sum:r.sum,lines:r.lines};if(r.hdr.sqft&&!has(b.tern.sqft))b.tern.sqft=String(num(r.hdr.sqft));if(r.hdr.months&&!has(b.tern.months))b.tern.months=String(r.hdr.months);b.draws=b.draws||{};b.draws.approved=String(r.total);save(b);render();$("#tern")?.scrollIntoView({block:"start"});toast(`Imported ${r.lines.length} approved lines — ${money(r.total)}`);
+async function importApproved(b,f,srcId){
+ try{const r=await readTernusXlsx(f);b.tern=b.tern||{};b.tern.amt={};b.tern.approved={at:isoToday(),file:f.name,total:r.total,sum:r.sum,lines:r.lines};if(r.hdr.sqft&&!has(b.tern.sqft))b.tern.sqft=String(num(r.hdr.sqft));if(r.hdr.months&&!has(b.tern.months))b.tern.months=String(r.hdr.months);b.draws=b.draws||{};b.draws.approved=String(r.total);save(b);render();$("#tern")?.scrollIntoView({block:"start"});toast(`Imported ${r.lines.length} approved lines — ${money(r.total)}`);
   /* keep Ternus's original in the house's Drive folder under one name, then refresh the working scope from it */
-  (async()=>{try{const nm="Ternus Approved Budget - "+String(b.address||b.id).replace(/[\\/:*?"<>|]/g,"")+".xlsx",rr=await BDcall("saveTernus",{id:b.id,name:nm,b64:await blobB64(f),fileId:""});if(b.tern.approved){b.tern.approved.drive={url:rr.url,name:nm,folder:rr.folder};save(b)}}catch(z){toast("Imported, but couldn't save Ternus's original to Drive")}ternSync(b.id,true)})()}
+  (async()=>{try{const nm="Ternus Approved Budget - "+String(b.address||b.id).replace(/[\\/:*?"<>|]/g,"")+".xlsx",rr=await BDcall("saveTernus",{id:b.id,name:nm,b64:await blobB64(f),fileId:"",srcId:srcId||""});if(b.tern.approved){b.tern.approved.drive={url:rr.url,name:nm,folder:rr.folder};save(b)}}catch(z){toast("Imported, but couldn't save Ternus's original to Drive")}ternSync(b.id,true)})()}
  catch(x){toast(x.message||"Couldn't read that file")}}
 ed.addEventListener("click",async e=>{const t=e.target.closest("[data-drx]");if(!t)return;e.preventDefault();const b=cur();if(!b)return;const k=+t.dataset.drx,w=(b.draws.list||[])[k];if(!w)return;
  if(!dAmt(w)){toast("Put the requested amounts on the Ternus lines first");return}
@@ -1495,7 +1502,7 @@ ed.addEventListener("click",async e=>{const t=e.target.closest("[data-drx]");if(
   toast("Draw request downloaded — saving a copy to Drive…");try{w.reqFile=await toDrive(b,name,blob);w.req=w.req||isoToday();save(b);const y=scrollY;render();scrollTo(0,y);toast("Draw request saved in Drive")}catch(z){toast("Downloaded, but couldn't save the copy to Drive")}}
  catch(z){if(!(z&&z.code==="declined"))toast("Couldn't build the draw request — "+((z&&z.message)||"try again"))}});
 ed.addEventListener("change",e=>{const t=e.target;if(t.id!=="drImp"||!t.files||!t.files[0])return;const b=cur();if(!b)return;const f=t.files[0];t.value="";importDrawAppr(b,f)});
-async function importDrawAppr(b,f){
+async function importDrawAppr(b,f,srcId){
  try{const A=await readDrawApprovals(f),D=b.draws=b.draws||{},W=D.list=D.list||[];let msg=[];
   for(const a of A){while(W.length<a.n)W.push({id:rid(),req:"",recv:"",lines:{},note:""});const w=W[a.n-1];w.lines=w.lines||{};
    const ids=new Set([...Object.keys(w.lines),...Object.keys(a.lines)]);let tot=0;
@@ -1503,7 +1510,7 @@ async function importDrawAppr(b,f){
    if(!w.req&&a.date&&a.date[0]){const yy=a.date[2]?(a.date[2].length===2?"20"+a.date[2]:a.date[2]):String(new Date().getFullYear());w.req=`${yy}-${a.date[0].padStart(2,"0")}-${a.date[1].padStart(2,"0")}`}
    w.apTot=String(tot);w.apAt=w.apAt||isoToday();msg.push(`#${a.n} ${money(tot)}`)}
   save(b);const y=scrollY;render();scrollTo(0,y);toast("Ternus approved: draw "+msg.join(", draw "));
-  try{const last=A[A.length-1].n,r=await toDrive(b,`Ternus Draw Approval (thru Draw #${last}) - ${fnAddr(b)}.xlsx`,f);D.apFile=r;save(b)}catch(z){toast("Imported, but couldn't save Ternus's file to Drive")}}
+  try{const last=A[A.length-1].n,r=await toDrive(b,`Ternus Draw Approval (thru Draw #${last}) - ${fnAddr(b)}.xlsx`,f,srcId);D.apFile=r;save(b)}catch(z){toast("Imported, but couldn't save Ternus's file to Drive")}}
  catch(z){toast(z.message||"Couldn't read that file")}}
 /* ===== pick the Excel file straight from Google Drive (the house's folder first, then anything Ternus-looking) ===== */
 async function drivePick(kind){const b=cur();if(!b)return;let o=document.getElementById("drvPick");if(!o){o=document.createElement("div");o.id="drvPick";document.body.appendChild(o)}
@@ -1519,7 +1526,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("[data-dpic
  const o=document.getElementById("drvPick");if(t.id==="drvPick"||t.dataset.dpx){o.style.display="none";return}
  if(t.dataset.dpf){const b=cur();if(!b)return;t.disabled=true;t.querySelector(".note").textContent="Opening…";
   try{const r=await BDcall("driveGet",{id:b.id,fileId:t.dataset.dpf});const bytes=Uint8Array.from(atob(r.b64),c=>c.charCodeAt(0));const f=new File([bytes],r.name||t.dataset.dpn,{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
-   o.style.display="none";if(t.dataset.dpk==="draw")await importDrawAppr(b,f);else await importApproved(b,f)}
+   o.style.display="none";if(t.dataset.dpk==="draw")await importDrawAppr(b,f,t.dataset.dpf);else await importApproved(b,f,t.dataset.dpf)}
   catch(z){t.disabled=false;t.querySelector(".note").textContent="Couldn't open it — "+((z&&z.message)||"try again")}}});
 ed.addEventListener("click",e=>{const t=e.target.closest("#ternUnappr");if(!t)return;const b=cur();if(!b)return;if(!t.dataset.sure){t.dataset.sure=1;t.textContent="Tap again to remove";return}delete b.tern.approved;save(b);render();toast("Approved budget removed")});
 document.addEventListener("toggle",e=>{const t=e.target;if(t.id!=="topBox")return;const b=cur();if(!b)return;if(t.open)topOpen.add(b.id);else topOpen.delete(b.id)},true);
