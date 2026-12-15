@@ -755,12 +755,13 @@ async function ternXlsx(b,k){if(!window.JSZip)throw new Error("Excel tools didn'
  x=xSet(x,"E103",tE,26);x=xSet(x,"F103",tF,26);x=xSet(x,"G103",tG,26);
  /* only the lines on this house — the rest of Ternus's 93 blank lines are dropped and the rows close up (IDs stay in column A) */
  const keep=new Set(ternLines(b).filter(l=>!(AP0&&l.notApproved&&!l.amt)&&(l.amt||DC.drawnBy(l.id)||DC.req(l.id)||String(l.desc||"").trim())).map(l=>l.id+9));
- let nr=9;const map={};for(let r=1;r<=103;r++){if(r<10)map[r]=r;else if(r<=102){if(keep.has(r))map[r]=++nr}else map[r]=++nr}
+ /* row 7 (Ternus's "Description of Work" narrative) is dropped too — everything below moves up one */
+ let nr=8;const map={};for(let r=1;r<=103;r++){if(r<7)map[r]=r;else if(r===7)continue;else if(r<10)map[r]=r-1;else if(r<=102){if(keep.has(r))map[r]=++nr}else map[r]=++nr}
  x=x.replace(/<row r="(\d+)"[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g,(row,rn)=>{rn=+rn;if(!(rn in map))return rn>103?row:"";const to=map[rn];if(to===rn)return row;
   return row.replace(/<row r="\d+"/,`<row r="${to}"`).replace(/(<c r="[A-Z]+)(\d+)"/g,(m0,a)=>`${a}${to}"`)});
- const last=nr,tD=ternLines(b).filter(l=>keep.has(l.id+9)).reduce((q,l)=>q+num(l.amt),0);x=x.replace(/<f>SUM\(D10:D102\)<\/f><v>[^<]*<\/v>/,`<f>SUM(D10:D${Math.max(10,last-1)})</f><v>${tD}</v>`).replace(/<dimension ref="A1:G\d+"\/>/,`<dimension ref="A1:G${last}"/>`);
+ const last=nr,tD=ternLines(b).filter(l=>keep.has(l.id+9)).reduce((q,l)=>q+num(l.amt),0);x=x.replace(/<f>SUM\(D10:D102\)<\/f><v>[^<]*<\/v>/,`<f>SUM(D9:D${Math.max(9,last-1)})</f><v>${tD}</v>`).replace(/<dimension ref="A1:G\d+"\/>/,`<dimension ref="A1:G${last}"/>`);
  x=x.replace(/(<c r="D103"[^>]*><f>[^<]*<\/f>)<v>[^<]*<\/v>/,"$1");zip.file("xl/worksheets/sheet1.xml",x);
- let w=await zip.file("xl/workbook.xml").async("string");w=w.replace(/\$A\$1:\$F\$103/,"$A$1:$G$"+(Object.keys(keep).length,9+keep.size+1));w=w.replace(/<calcPr([^>]*?)\/>/,(m0,a)=>`<calcPr${a.replace(/ fullCalcOnLoad="\d"/,"")} fullCalcOnLoad="1"/>`);zip.file("xl/workbook.xml",w);
+ let w=await zip.file("xl/workbook.xml").async("string");w=w.replace(/\$A\$1:\$F\$103/,"$A$1:$G$"+(8+keep.size+1));w=w.replace(/<calcPr([^>]*?)\/>/,(m0,a)=>`<calcPr${a.replace(/ fullCalcOnLoad="\d"/,"")} fullCalcOnLoad="1"/>`);zip.file("xl/workbook.xml",w);
  return zip.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})}
 
 /* ===== Final Scope of Work: clean one-document version of the finished bid — works for any project ===== */
