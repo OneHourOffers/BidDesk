@@ -645,7 +645,9 @@ function ternLines(b){const T=b.tern||{},map=T.map||{},A=T.amt||{},by={};
  const AP=T.approved;if(AP&&(AP.lines||[]).length){const am={};for(const x of AP.lines)am[x.id]=x;L=L.filter(l=>l.name!==TCONT);
   /* after Ternus approves: their amounts, unless you've typed a change on that line (or added a line) since */
   for(const l of L){const a=am[l.id],ov=has(A[l.id]);if(a){l.apAmt=num(a.amt);l.amt=ov?num(A[l.id]):num(a.amt);l.approved=true;l.adesc=a.desc||"";l.changed=ov&&num(A[l.id])!==num(a.amt)}else{l.amt=ov?num(A[l.id]):0;l.notApproved=!ov||!num(A[l.id]);l.changed=ov&&num(A[l.id])>0;l.apAmt=0}}
-  for(const x of AP.lines)if(!L.some(l=>l.id===x.id)){const ov=has(A[x.id]);L.push({name:TERN[x.id-1]||("Line "+x.id),id:x.id,base:0,apAmt:num(x.amt),amt:ov?num(A[x.id]):num(x.amt),srcs:[],approved:true,changed:ov&&num(A[x.id])!==num(x.amt),adesc:x.desc||""})}}
+  for(const x of AP.lines)if(!L.some(l=>l.id===x.id)){const ov=has(A[x.id]);L.push({name:TERN[x.id-1]||("Line "+x.id),id:x.id,base:0,apAmt:num(x.amt),amt:ov?num(A[x.id]):num(x.amt),srcs:[],approved:true,changed:ov&&num(A[x.id])!==num(x.amt),adesc:x.desc||""})}
+  /* Ternus's contingency line (#93) rides on top of the approved lines, unless their budget already has it */
+  if(!am[cid]&&!L.some(l=>l.id===cid)){const sum=L.reduce((s,l)=>s+l.amt,0),c2=has(A[cid])?num(A[cid]):Math.round(sum*tp/100);if(c2)L.push({name:TCONT,id:cid,base:c2,amt:c2,srcs:[{k:"C",label:`Ternus contingency (${tp}% of the lender lines)`,amt:c2,desc:`${tp}% contingency`,def:TCONT}],contAuto:true})}}
  return L.sort((a,c)=>a.id-c.id).map(l=>{const auto=l.adesc||l.srcs.map(s=>s.desc).join("\n");return{...l,auto,desc:has((T.desc||{})[l.id])?T.desc[l.id]:auto}})}
 /* import Ternus's approved budget (.xlsx): reads ID / item / description / cost from their sheet */
 /* ===== Ternus draws: request file out, Ternus's approved draw back in ===== */
