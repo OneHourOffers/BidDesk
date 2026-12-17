@@ -303,6 +303,7 @@ const today=()=>new Date().toISOString().slice(0,10);
 const rid=()=>Math.random().toString(36).slice(2,8);
 const toast=m=>{const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("show"),2600)};
 let db=null,bids=[],sel=null,settings={gcName:"Josh"},readOnly=false;
+window.__curBid=()=>bids.find(x=>x.id===sel);window.__bdRedraw=()=>{try{render()}catch(e){}try{renderList()}catch(e){}};
 const openCheck=new Set();
 
 const UNIT_SEP=" — ",baseName=r=>r.unit&&String(r.name||"").startsWith(r.unit+UNIT_SEP)?r.name.slice((r.unit+UNIT_SEP).length):r.name;
@@ -441,9 +442,9 @@ const matSum=m=>num(m.q)*num(m.c);
 const contPct=b=>b.contPct!=null&&b.contPct!==""?num(b.contPct):(settings.contPct!=null&&settings.contPct!==""?num(settings.contPct):15);
 /* Melio (or any) fees on payments to the GC are a real project cost */
 const payFees=b=>(b.pays||[]).reduce((s,p)=>s+num(p.fee),0);
-/* money paid straight to subs (Nick, roofers…) — its own line in the Total Project cost */
+/* money paid straight to subs (Nick, roofers…) — tracked only, never added to the Total Project cost (that work is already in the budget) */
 const subPaid=b=>(b.subPays||[]).reduce((s,p)=>s+num(p.amt)+num(p.fee),0);
-const subTot=b=>total(b)+matsAll(b),contAmt=b=>subTot(b)*contPct(b)/100,allIn=b=>subTot(b)+contAmt(b)+payFees(b)+subPaid(b);
+const subTot=b=>total(b)+matsAll(b),contAmt=b=>subTot(b)*contPct(b)/100,allIn=b=>subTot(b)+contAmt(b)+payFees(b);
 function updTotals(b){const tk=document.querySelector(".trk");if(tk){const h=trackerHTML(b);if(h)tk.outerHTML=h}[["#tot",money(total(b))],["#respTot",money(total(b))],["#respHead",money(total(b))],["#mtot",money(matsAll(b))],["#ctot",money(contAmt(b))],["#atot",money(allIn(b))],["#sowCont",money(contAmt(b))],["#sowAll",money(allIn(b))]].forEach(([q,v])=>{const el=$(q);if(el)el.textContent=v})}
 const money2=n=>"$"+(+n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
 const matTotal=r=>(r.mats||[]).reduce((s,m)=>s+matSum(m),0);
@@ -493,12 +494,20 @@ function rcptHTML(b){const L=b.receipts||[],est=matsAll(b),tot=rcptTot(b);
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><div class="dropz">Drag &amp; drop receipt PDFs here</div><label class="ghost filebtn" style="flex:1 1 220px;text-align:center">+ Add receipt PDF<input type="file" id="rcptIn" accept="application/pdf,.pdf" multiple hidden></label><button class="ghost" id="rcptHand" style="flex:1 1 160px">+ Add by hand</button></div>
  <p class="note">Home Depot receipts read in automatically — date, store, order #, who picked it up, every item and the total. The total counts toward <b>Materials (actual)</b> on the Total Project pill.</p></details>`}
 const rcOpen=new Set(),spOpen=new Set();
+/* Budget vs. actual — what the scope of work said vs. what has really been paid. Nothing here changes the budget. */
+function bva(b){const gc=(b.pays||[]).reduce((s,p)=>s+num(p.amt),0),sb=(b.subPays||[]).reduce((s,p)=>s+num(p.amt),0),fees=payFees(b)+(b.subPays||[]).reduce((s,p)=>s+num(p.fee),0),mat=matsActual(b),spent=gc+sb+fees+mat,scope=subTot(b),cont=contAmt(b);return{gc,sb,fees,mat,spent,scope,cont,budget:scope+cont}}
+function bvaHTML(b){const v=bva(b);if(!v.budget&&!v.spent)return"";
+ const g=settings.gcName||"GC",d=(bud,act)=>{const x=bud-act;return x<-0.5?`<b style="color:#c0392b">${money(-x)} over</b>`:`${money(Math.max(0,x))} left`},row=(n,bud,act,h)=>`<tr><td style="padding:6px 0">${n}${h?`<br><span class="note">${h}</span>`:""}</td><td style="text-align:right;padding:6px 0 6px 8px">${money(bud)}</td><td style="text-align:right;padding:6px 0 6px 8px">${money(act)}</td><td style="text-align:right;padding:6px 0 6px 8px">${d(bud,act)}</td></tr>`;
+ const over=v.spent-v.scope;
+ return`<div class="pvsec bvabox"><b>📊 Budget vs. actual</b><table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:6px"><tr class="note"><td></td><td style="text-align:right">Budget</td><td style="text-align:right">Spent</td><td style="text-align:right">Off by</td></tr>
+ ${row("Labor",total(b),v.gc+v.sb,`${esc(g)} ${money(v.gc)} · subs ${money(v.sb)}`)}${row("Materials",matsAll(b),v.mat)}${v.fees?row("Payment fees",0,v.fees):""}${row("<b>Scope of work</b>",v.scope,v.spent)}${row("<b>With contingency</b>",v.budget,v.spent)}</table>
+ <p class="note">${over>0.5?`Over the scope of work by <b>${money(over)}</b>${v.scope?` (${(over/v.scope*100).toFixed(1)}%)`:""}.`:"Spent so far is everything logged as paid. Once the job is done and everything is logged, “Off by” is how far off the bid was."}</p></div>`}
 function subPayHTML(b){const L=b.subPays=b.subPays||[],tot=subPaid(b),names=[...new Set([...(b.rooms||[]).map(r=>(r.ourSub||{}).company||(r.ourSub||{}).name).filter(Boolean),...(settings.subs||[]).map(x=>subLabel(x))])];
- return`<details class="pvsec rcbox spbox" data-spbox="1" ${spOpen.has(b.id)?"open":""}><summary><b>👷 Sub payments</b><span class="note">${L.length?`${L.length} payment${L.length===1?"":"s"} · ${money2(tot)} — in the Total Project cost`:"none yet — tap to add"}</span></summary>
+ return`<details class="pvsec rcbox spbox" data-spbox="1" ${spOpen.has(b.id)?"open":""}><summary><b>👷 Sub payments</b><span class="note">${L.length?`${L.length} payment${L.length===1?"":"s"} · ${money2(tot)} paid`:"none yet — tap to add"}</span></summary>
  ${L.length?`<div class="sprow dhead"><span>Date</span><span>Sub</span><span>Amount</span><span>How</span><span>Fee</span><span>For</span><span></span></div>${L.map((p,k)=>`<div class="sprow"><input type="date" data-sp="${k}|date" value="${esc(p.date||"")}" aria-label="Date paid"><input data-sp="${k}|sub" list="spSubs" value="${esc(p.sub||"")}" placeholder="Sub" aria-label="Sub"><input data-sp="${k}|amt" inputmode="decimal" value="${esc(p.amt||"")}" placeholder="$ paid" aria-label="Amount"><input data-sp="${k}|how" list="payHow2" value="${esc(p.how||"")}" placeholder="Card, Melio, Zelle…" aria-label="Paid how"><input data-sp="${k}|fee" inputmode="decimal" value="${esc(p.fee||"")}" placeholder="—" aria-label="Fee"><input data-sp="${k}|note" value="${esc(p.note||"")}" placeholder="What it was for (invoice #, work)" aria-label="What it was for"><button class="x2" data-spdel="${k}" aria-label="Remove">✕</button></div>`).join("")}`:""}
  <datalist id="spSubs">${names.map(n=>`<option>${esc(n)}`).join("")}</datalist><datalist id="payHow2"><option>Credit card<option>Melio<option>Zelle<option>Check<option>ACH<option>Cash</datalist>
  <button class="ghost" id="spAdd" style="margin-top:8px">+ Log a sub payment</button>
- <p class="note">Payments made straight to subs (not through ${esc(settings.gcName||"the GC")}). Amount + fee add to the Total Project cost.</p></details>`}
+ <p class="note">Payments made straight to subs (not through ${esc(settings.gcName||"the GC")}). They don't change the Total Project cost — they count as spent in Budget vs. actual.</p></details>`}
 document.addEventListener("toggle",e=>{const t=e.target;if(!t.dataset||!t.dataset.spbox)return;const b=cur();if(!b)return;if(t.open)spOpen.add(b.id);else spOpen.delete(b.id)},true);
 /* list card: little calendar + progress ring when something is scheduled ahead */
 function nextEv(b){const t=isoToday(),R=(b.rooms||[]).filter(r=>!r.na),P=((b.prog||{}).rooms)||{};
@@ -510,7 +519,7 @@ function nextEv(b){const t=isoToday(),R=(b.rooms||[]).filter(r=>!r.na),P=((b.pro
  const tip=up.slice(0,4).map(o=>`${DOW[new Date(o.d+"T12:00:00").getDay()]} ${fmtD(o.d)} — ${o.r.name}`).join("\n")+(up.length>4?`\n+${up.length-4} more`:"");
  const tip2=none?"Nothing scheduled — plan the next step":tip;
  return`<span class="nev${none?" none":""}" title="${esc(tip2)}" aria-label="${esc(tip2)}"><svg class="calic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="#fff" stroke="${col}" stroke-width="2"/><path d="M3 9.5h18" stroke="${col}" stroke-width="2"/><path d="M8 3v4M16 3v4" stroke="${col}" stroke-width="2" stroke-linecap="round"/><circle cx="8.5" cy="14" r="1.3" fill="${col}"/><circle cx="12" cy="14" r="1.3" fill="${col}"/><circle cx="15.5" cy="14" r="1.3" fill="${col}"/><circle cx="8.5" cy="17.5" r="1.3" fill="${col}"/>${none?'<circle cx="19" cy="19" r="5" fill="#d9534f"/><path d="M19 16.5v3" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="19" cy="21.4" r=".9" fill="#fff"/>':""}</svg><svg class="ring" viewBox="0 0 36 36" aria-label="${pp}% done"><circle cx="18" cy="18" r="15" fill="none" stroke="#e4edf2" stroke-width="4"/>${pp>0?`<circle cx="18" cy="18" r="15" fill="none" stroke="#2f9e6a" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(C*pp/100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 18 18)"/>`:""}<text x="18" y="21.5" text-anchor="middle" font-size="10" font-weight="700" fill="#0f2d3d">${pp}%</text></svg></span>`}
-const rcQuick=b=>{const L=b.receipts||[];return`<div class="rcquick"><label class="pri filebtn">🧾 Add materials receipt<input type="file" id="rcptQ" accept="application/pdf,.pdf" multiple hidden></label><span class="note">${L.length?`${L.length} receipt${L.length===1?"":"s"} · ${money2(rcptTot(b))} spent`:"No receipts yet"} · or drop PDFs here</span></div>`};
+const rcQuick=b=>{const L=b.receipts||[];return`<div class="rcquick"><button class="pri filebtn" data-phopen="1" type="button">📷 Job photos${(b.photos||[]).length?` (${b.photos.length})`:""}</button><label class="pri filebtn">🧾 Add materials receipt<input type="file" id="rcptQ" accept="application/pdf,.pdf" multiple hidden></label><span class="note">${L.length?`${L.length} receipt${L.length===1?"":"s"} · ${money2(rcptTot(b))} spent`:"No receipts yet"} · or drop PDFs here</span></div>`};
 document.addEventListener("toggle",e=>{const t=e.target;if(!t.dataset||!t.dataset.rcbox)return;const b=cur();if(!b)return;if(t.open)rcOpen.add(b.id);else rcOpen.delete(b.id)},true);
 const actCount=b=>(b.finishes||[]).filter(f=>has(f.actual)).length;
 function pushActuals(b){const k=b.package,P=pkgs();if(!k||!P[k])return 0;let n=0;settings.packages=settings.packages||{};const p=settings.packages[k]=settings.packages[k]||{name:P[k].name,finishes:P[k].finishes,notes:P[k].notes||{}};
@@ -922,9 +931,10 @@ function pjBody(b){xpMigrate(b);const P=progOf(b),PH=xpPhases(b),T=PH.flatMap(p=
  const grp=(title,list,c)=>list.length?`<div class="grp g-${c||"ph"}"><div class="thead ${c}">${esc(title)}</div>${list.map(sec).join("")}</div>`:"";
  const na=(b.rooms||[]).filter(r=>r.na);
  return`
- <div class="dgrid lvstats"><div class="dstat"><span>Labor</span><b>${money(total(b))}</b></div><div class="dstat"><span>Materials (est.)</span><b>${money(matsAll(b))}</b></div><div class="dstat"><span>Materials (actual)</span><b>${matsActual(b)?money(matsActual(b)):"—"}</b></div><div class="dstat"><span>Contingency ${contPct(b)}%</span><b>${money(contAmt(b))}</b></div>${payFees(b)?`<div class="dstat"><span>Melio fees</span><b>${money2(payFees(b))}</b></div>`:""}${subPaid(b)?`<div class="dstat"><span>Sub payments</span><b>${money2(subPaid(b))}</b></div>`:""}<div class="dstat"><span>Total project</span><b>${money(allIn(b))}</b></div></div>
+ <div class="dgrid lvstats"><div class="dstat"><span>Labor</span><b>${money(total(b))}</b></div><div class="dstat"><span>Materials (est.)</span><b>${money(matsAll(b))}</b></div><div class="dstat"><span>Materials (actual)</span><b>${matsActual(b)?money(matsActual(b)):"—"}</b></div><div class="dstat"><span>Contingency ${contPct(b)}%</span><b>${money(contAmt(b))}</b></div>${payFees(b)?`<div class="dstat"><span>Melio fees</span><b>${money2(payFees(b))}</b></div>`:""}<div class="dstat"><span>Total project</span><b>${money(allIn(b))}</b></div>${subPaid(b)?`<div class="dstat"><span>Paid to subs</span><b>${money2(subPaid(b))}</b></div>`:""}</div>
  ${rcptHTML(b)}
  ${subPayHTML(b)}
+ ${bvaHTML(b)}
  <div class="pgbar" style="margin-top:10px"><div class="pgtrack"><div style="width:${pp.pct}%"></div></div><b>${pp.pct}% complete</b><span class="note">${tdone} of ${T.length} tasks done${pp.tot?` · ${money(pp.amt)} of ${money(pp.tot)} labor`:""}</span></div>
  ${PH.some(p=>p.x.start)?"":`<p class="note">Add a start date to a phase and it moves to the top until that day.</p>`}
  <div class="pvsec"><b>Job notes</b>${notesHTML(b,"_job")}</div>
@@ -980,7 +990,7 @@ const noLender=b=>b.kind==="Rental Turn";
 const lenderTot=b=>ternLines(b).reduce((s,l)=>s+l.amt,0);
 function trackerHTML(b){if(!total(b)&&!matsAll(b))return"";const paid=(b.pays||[]).reduce((s,p)=>s+num(p.amt),0),act=matsActual(b),lt=lenderTot(b),dr=b.draws?drawSum(b):{rc:0},g=esc(settings.gcName||"GC");
  return`<div class="trk"><a href="#" data-pv="gc" class="tp gc${pillView==="gc"?" pvon":""}"><span>${g} (GC)</span><b>${money(total(b))}</b><em>${(()=>{const D=laborFinal(b)?gcDiff(b):null;return D&&D.edited?`<span class="edflag">⚠ edited · agreed ${money(D.A.total)}</span>`:laborFinal(b)?"agreed":"not final"})()}${paid?` · paid ${money(paid)}`:""} · pay schedule ›</em></a>
-  <a href="#" data-pv="pj" class="tp pj${pillView==="pj"?" pvon":""}"><span>Total project</span><b>${money(allIn(b))}</b><em>labor + materials ${money(matsAll(b))} + ${contPct(b)}%${payFees(b)?` + ${money2(payFees(b))} Melio fees`:""}${subPaid(b)?` + ${money(subPaid(b))} subs`:""}${act?` · materials actual ${money(act)}`:""}${(()=>{const pp=progPct(b);return pp?` · ${pp.pct}% done`:""})()} · full scope ›</em></a>
+  <a href="#" data-pv="pj" class="tp pj${pillView==="pj"?" pvon":""}"><span>Total project</span><b>${money(allIn(b))}</b><em>labor + materials ${money(matsAll(b))} + ${contPct(b)}%${payFees(b)?` + ${money2(payFees(b))} Melio fees`:""}${act?` · materials actual ${money(act)}`:""}${subPaid(b)?` · ${money(subPaid(b))} paid to subs`:""}${(()=>{const pp=progPct(b);return pp?` · ${pp.pct}% done`:""})()} · full scope ›</em></a>
   ${noLender(b)?`<div class="tp ld na"><span>Lender</span><b>N/A</b><em>${esc(b.kind)} — no lender</em></div>`:`<a href="#" data-lv="1" class="tp ld${pillView==="ld"?" pvon":""}"><span>Lender</span><b>${money(lt)}</b><em>${(b.tern||{}).approved?"✓ approved":"not approved yet"} · ${lt&&subTot(b)?`${lt-allIn(b)>=0?"+":"−"}${money(Math.abs(lt-allIn(b)))} vs project`:""}${dr.rc?` · drawn ${money(dr.rc)}`:""}</em></a>`}</div>`}
 /* ===== GC pay schedule: a deposit to start, then each phase paid when Carson checks it off, with a holdback until the final walkthrough ===== */
 /* weekly pay for the GC: deposit to start, equal weekly pays, holdback after the walkthrough.
@@ -1184,6 +1194,7 @@ function render(){if(pkgEdit&&pkgEditor())return;const b=bids.find(x=>x.id===sel
  <div class="totals"><div><span>Labor</span><b id="tot">${money(total(b))}</b></div><div><span>Materials</span><b id="mtot">${money(matsAll(b))}</b></div><div class="cont"><span>Contingency <input id="contPct" data-k="contPct" inputmode="decimal" value="${esc(String(contPct(b)))}" aria-label="Contingency percent">% <em>(only you see this)</em></span><b id="ctot">${money(contAmt(b))}</b></div><div class="all"><span>All-in with contingency</span><b id="atot">${money(allIn(b))}</b></div></div>
  ${rcptHTML(b)}
  ${subPayHTML(b)}
+ ${bvaHTML(b)}
  <div style="margin-top:8px"><button id="shopCsv">Download materials shopping list</button></div>
  <div class="step"><h3>Send to ${g}</h3>
   <p class="note">Emails ${g} the full scope from your Gmail with a <b>Tap here to reply with your prices</b> button — it opens a reply with every area listed so he just types each price and hits Send. Then hit <b>Check email for ${g}'s reply</b> and his numbers load in.</p>
@@ -1729,6 +1740,81 @@ let mcp=null,dl=null;
   renderList();const a=document.activeElement;if(newBids||!(a&&ed.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render()},
   ()=>{clearTimeout(timer);$("#list").innerHTML='<p class="empty">Saved bids couldn\'t load here.</p>'})})();
 }
+
+/* ===== Job photos (replaces CompanyCam) — shared by the team portal and the GC portal =====
+   Each photo is stamped onto the image itself (address, section, date/time, GPS, who), then saved as a JPEG
+   in the house's Drive folder under "Photos". Where/when come from the photo's own EXIF when it has them,
+   otherwise from the phone at the moment it's added. */
+const PH={cache:{},ctx:null,list:[],filter:"",busy:0};
+const phEsc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function phExif(buf){try{const v=new DataView(buf);if(v.getUint16(0)!==0xFFD8)return{};let o=2;
+ while(o+4<v.byteLength){const m=v.getUint16(o);if((m&0xFF00)!==0xFF00)break;const len=v.getUint16(o+2);
+  if(m===0xFFE1&&v.getUint32(o+4)===0x45786966)return phTiff(v,o+10);o+=2+len}}catch(e){}return{}}
+function phTiff(v,s){const le=v.getUint16(s)===0x4949,g16=o=>v.getUint16(o,le),g32=o=>v.getUint32(o,le);
+ const ifd=off=>{const n=g16(s+off),out={};for(let i=0;i<n;i++){const e=s+off+2+i*12;out[g16(e)]={type:g16(e+2),cnt:g32(e+4),vo:e+8}}return out};
+ const val=t=>{if(!t)return null;const sz=({1:1,2:1,3:2,4:4,5:8,7:1,9:4,10:8}[t.type]||1)*t.cnt,p=sz>4?s+g32(t.vo):t.vo;
+  if(t.type===2){let x="";for(let i=0;i<t.cnt-1;i++)x+=String.fromCharCode(v.getUint8(p+i));return x}
+  if(t.type===5){const a=[];for(let i=0;i<t.cnt;i++)a.push(g32(p+i*8)/(g32(p+i*8+4)||1));return a}
+  if(t.type===3)return g16(p);if(t.type===4)return g32(p);return null};
+ const r={},i0=ifd(g32(s+4));
+ if(i0[0x8769]){const ex=ifd(val(i0[0x8769])),d=val(ex[0x9003])||val(ex[0x9004]);const m=d&&d.match(/(\d+):(\d+):(\d+) (\d+):(\d+):(\d+)/);if(m)r.at=new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6]).toISOString()}
+ if(i0[0x8825]){const gp=ifd(val(i0[0x8825])),la=val(gp[2]),lo=val(gp[4]);if(la&&lo&&la.length===3){const dm=a=>a[0]+a[1]/60+a[2]/3600;r.lat=dm(la)*(val(gp[1])==="S"?-1:1);r.lng=dm(lo)*(val(gp[3])==="W"?-1:1)}}
+ return r}
+function phPos(){return new Promise(res=>{if(!navigator.geolocation)return res(null);let done=false;const t=setTimeout(()=>{if(!done){done=true;res(null)}},9000);
+ navigator.geolocation.getCurrentPosition(p=>{if(done)return;done=true;clearTimeout(t);res({lat:p.coords.latitude,lng:p.coords.longitude,acc:Math.round(p.coords.accuracy)})},()=>{if(!done){done=true;clearTimeout(t);res(null)}},{enableHighAccuracy:true,timeout:8500,maximumAge:60000})})}
+async function phLoad(file){try{return await createImageBitmap(file,{imageOrientation:"from-image"})}catch(e){return await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(file)})}}
+const phWhen=iso=>new Date(iso).toLocaleString([],{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
+function phCanvas(img,max){const w0=img.width,h0=img.height,k=Math.min(1,max/Math.max(w0,h0)),c=document.createElement("canvas");c.width=Math.round(w0*k);c.height=Math.round(h0*k);c.getContext("2d").drawImage(img,0,0,c.width,c.height);return c}
+async function phStamp(file,info){const img=await phLoad(file),c=phCanvas(img,1600),x=c.getContext("2d"),W=c.width,H=c.height,fs=Math.max(16,Math.round(Math.min(W,H)*0.032)),pad=Math.round(fs*0.6);
+ const lines=[`${info.addr}${info.sec?" · "+info.sec:""}`,`${phWhen(info.at)}${info.src==="upload"?" (added)":""}`,info.lat!=null?`📍 ${info.lat.toFixed(5)}, ${info.lng.toFixed(5)}${info.acc?" ±"+info.acc+" m":""}${info.src==="exif-gps"?"":" (phone location)"} · ${info.by}`:`No location · ${info.by}`];
+ if(info.note)lines.push(info.note.slice(0,90));
+ const bh=pad*2+lines.length*fs*1.3;x.fillStyle="rgba(0,0,0,.62)";x.fillRect(0,H-bh,W,bh);x.fillStyle="#fff";x.textBaseline="top";
+ lines.forEach((l,i)=>{x.font=`${i===0?"700 ":""}${fs}px -apple-system,Segoe UI,Roboto,Arial,sans-serif`;let s=l;while(x.measureText(s).width>W-pad*2&&s.length>4)s=s.slice(0,-2);if(s!==l)s=s.slice(0,-1)+"…";x.fillText(s,pad,H-bh+pad+i*fs*1.3)});
+ const full=c.toDataURL("image/jpeg",0.82).split(",")[1],t=phCanvas(c,420).toDataURL("image/jpeg",0.72).split(",")[1];return{full,thumb:t}}
+function phDist(p){if(p.miles==null)return p.lat==null?`<span class="phb warn">no GPS</span>`:"";return p.miles<=0.15?`<span class="phb ok">✓ on site</span>`:`<span class="phb warn">⚠ ${p.miles<10?p.miles.toFixed(1):Math.round(p.miles)} mi away</span>`}
+function phOpen(ctx){PH.ctx=ctx;PH.filter="";let w=document.getElementById("phWrap");if(!w){w=document.createElement("div");w.id="phWrap";document.body.appendChild(w);
+ const st=document.createElement("style");st.textContent=`#phWrap{position:fixed;inset:0;z-index:80;background:#f4f7f9;overflow:auto;-webkit-overflow-scrolling:touch}#phWrap .phin{max-width:900px;margin:0 auto;padding:14px 14px 60px;font-family:inherit;color:#0f2d3d}#phWrap .phtop{display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;top:0;background:#f4f7f9;padding:8px 0;z-index:2}#phWrap h2{font-size:19px;margin:0}#phWrap .phx{border:1px solid #cfd9e0;background:#fff;border-radius:10px;padding:8px 14px;font-weight:700;font-size:15px;cursor:pointer}#phWrap .phadd{background:#fff;border:1px solid #dbe4ea;border-radius:14px;padding:12px;margin:8px 0}#phWrap select,#phWrap input[type=text]{width:100%;font-size:16px;padding:10px;border:1px solid #cfd9e0;border-radius:10px;margin:4px 0 8px;box-sizing:border-box}#phWrap .phbtns{display:flex;gap:8px;flex-wrap:wrap}#phWrap .phbig{flex:1 1 200px;display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;border-radius:12px;font-weight:800;font-size:17px;cursor:pointer;border:0;background:#2b7bb0;color:#fff}#phWrap .phbig.alt{background:#fff;color:#1d5f8c;border:2px solid #2b7bb0}#phWrap .phq{font-size:14px;color:#4b6575;margin-top:8px}#phWrap .phchips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}#phWrap .phchip{border:1px solid #cfd9e0;background:#fff;border-radius:999px;padding:5px 12px;font-size:13px;font-weight:700;cursor:pointer}#phWrap .phchip.on{background:#034B68;color:#fff;border-color:#034B68}#phWrap .phday{font-weight:800;font-size:13px;color:#4b6575;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em}#phWrap .phgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}#phWrap .pht{background:#fff;border:1px solid #dbe4ea;border-radius:10px;overflow:hidden;cursor:pointer;padding:0;text-align:left;font:inherit;color:inherit}#phWrap .pht .im{aspect-ratio:4/3;background:#e4edf2 center/cover no-repeat}#phWrap .pht .cap{padding:6px 8px;font-size:12px;line-height:1.35}#phWrap .phb{display:inline-block;font-size:11px;font-weight:800;border-radius:6px;padding:0 5px;margin-top:2px}#phWrap .phb.ok{background:#dff5ea;color:#0f5a38}#phWrap .phb.warn{background:#fde8e6;color:#a3361f}#phView{position:fixed;inset:0;z-index:90;background:rgba(5,15,25,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px}#phView img{max-width:100%;max-height:72vh;border-radius:8px}#phView .phvi{color:#fff;font-size:14px;max-width:900px;width:100%;margin-top:8px;display:flex;flex-direction:column;gap:6px}#phView a{color:#9fd3ff}#phView input{width:100%;font-size:15px;padding:8px;border-radius:8px;border:0;box-sizing:border-box}#phView .row{display:flex;gap:8px;flex-wrap:wrap}#phView button{border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer}`;document.head.appendChild(st);
+ w.addEventListener("click",phClick);w.addEventListener("change",phChange)}
+ w.style.display="block";document.documentElement.style.overflow="hidden";phRender();phRefresh()}
+function phClose(){const w=document.getElementById("phWrap");if(w)w.style.display="none";document.documentElement.style.overflow="";if(PH.ctx&&PH.ctx.onClose)PH.ctx.onClose(PH.list)}
+async function phRefresh(){try{const r=await window.__phCall("photoList",{id:PH.ctx.id});if(r.ok){PH.list=r.photos||[];phRender();phThumbs()}}catch(e){}}
+async function phThumbs(){const need=PH.list.map(p=>p.id).filter(id=>!PH.cache[id]).slice(0,40);if(!need.length)return;
+ try{const r=await window.__phCall("photoThumbs",{id:PH.ctx.id,ids:need});if(r.ok){Object.assign(PH.cache,r.thumbs);document.querySelectorAll("#phWrap [data-phim]").forEach(el=>{const b=PH.cache[el.dataset.phim];if(b)el.style.backgroundImage=`url(data:image/jpeg;base64,${b})`});if(PH.list.some(p=>!PH.cache[p.id]))setTimeout(phThumbs,300)}}catch(e){}}
+function phRender(){const c=PH.ctx,w=document.getElementById("phWrap");if(!w)return;const secs=[...new Set(["General",...(c.rooms||[])])],L=[...PH.list].sort((a,b)=>String(b.at).localeCompare(String(a.at))).filter(p=>!PH.filter||p.sec===PH.filter),used=[...new Set(PH.list.map(p=>p.sec))];
+ const days={};for(const p of L){const d=new Date(p.at).toLocaleDateString([],{weekday:"short",month:"short",day:"numeric",year:"numeric"});(days[d]=days[d]||[]).push(p)}
+ const keep=w.querySelector("#phSec")?w.querySelector("#phSec").value:(c.sec||"General"),note=w.querySelector("#phNote")?w.querySelector("#phNote").value:"";
+ w.innerHTML=`<div class="phin"><div class="phtop"><div><h2>📷 Job photos</h2><div style="font-size:13px;color:#4b6575">${phEsc(c.addr)} · ${PH.list.length} photo${PH.list.length===1?"":"s"}</div></div><button class="phx" data-phclose="1">Done</button></div>
+ <div class="phadd"><label style="font-weight:700;font-size:14px">Which part of the job?</label><select id="phSec">${secs.map(s=>`<option ${s===keep?"selected":""}>${phEsc(s)}</option>`).join("")}</select>
+ <input type="text" id="phNote" placeholder="Note (optional) — e.g. demo done, roof deck replaced" value="${phEsc(note)}">
+ <div class="phbtns"><label class="phbig">📷 Take photos<input type="file" id="phCam" accept="image/*" capture="environment" multiple hidden></label><label class="phbig alt">🖼 From camera roll<input type="file" id="phLib" accept="image/*" multiple hidden></label></div>
+ <div class="phq" id="phQ">${PH.busy?`Uploading… ${PH.busy} left`:"Each photo gets the address, section, date/time and GPS stamped on it."}</div></div>
+ ${used.length>1?`<div class="phchips"><button class="phchip ${PH.filter?"":"on"}" data-phf="">All</button>${used.map(s=>`<button class="phchip ${PH.filter===s?"on":""}" data-phf="${phEsc(s)}">${phEsc(s)} ${PH.list.filter(p=>p.sec===s).length}</button>`).join("")}</div>`:""}
+ ${Object.keys(days).length?Object.entries(days).map(([d,ps])=>`<div class="phday">${phEsc(d)}</div><div class="phgrid">${ps.map(p=>`<button class="pht" data-phv="${phEsc(p.id)}"><div class="im" data-phim="${phEsc(p.id)}" style="${PH.cache[p.id]?`background-image:url(data:image/jpeg;base64,${PH.cache[p.id]})`:""}"></div><div class="cap"><b>${phEsc(p.sec)}</b> · ${phEsc(new Date(p.at).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}))}<br>${phEsc(p.by||"")} ${phDist(p)}${p.note?`<br>${phEsc(p.note)}`:""}</div></button>`).join("")}</div>`).join(""):`<p style="color:#4b6575">No photos yet.</p>`}</div>`}
+async function phUpload(files,fromCam){const c=PH.ctx,w=document.getElementById("phWrap"),sec=w.querySelector("#phSec").value,note=w.querySelector("#phNote").value.trim();
+ const pos=await phPos();PH.busy+=files.length;phRender();let ok=0,fail=0;
+ for(const f of files){try{const ex=phExif(await f.slice(0,262144).arrayBuffer()),gps=ex.lat!=null?{lat:ex.lat,lng:ex.lng,acc:null,src:"exif-gps"}:pos?{...pos,src:"phone"}:null;
+   const at=ex.at||(fromCam?new Date().toISOString():new Date(f.lastModified||Date.now()).toISOString());
+   const info={addr:c.addr,sec,at,by:c.by||"",note,lat:gps?gps.lat:null,lng:gps?gps.lng:null,acc:gps?gps.acc:null,src:gps?gps.src:"none"};
+   const s=await phStamp(f,info);const r=await window.__phCall("photoUp",{id:c.id,b64:s.full,thumb:s.thumb,meta:{at,lat:info.lat,lng:info.lng,acc:info.acc,src:info.src,sec,note,by:c.by||""}});
+   if(r.ok){PH.list.push(r.photo);PH.cache[r.photo.id]=s.thumb;ok++}else fail++}catch(e){fail++}PH.busy--;phRender()}
+ const q=document.getElementById("phQ");if(q)q.textContent=`${ok} photo${ok===1?"":"s"} saved${fail?` · ${fail} failed — try again`:""}${!pos&&ok?" · location was off — turn on Location for this site to GPS-tag photos":""}`}
+function phChange(e){const t=e.target;if((t.id==="phCam"||t.id==="phLib")&&t.files&&t.files.length){const fs=[...t.files];t.value="";phUpload(fs,t.id==="phCam")}}
+async function phClick(e){const t=e.target.closest("[data-phclose],[data-phf],[data-phv]");if(!t)return;e.preventDefault();
+ if(t.dataset.phclose){phClose();return}
+ if(t.dataset.phf!==undefined){PH.filter=t.dataset.phf;phRender();phThumbs();return}
+ if(t.dataset.phv)phShow(t.dataset.phv)}
+async function phShow(pid){const p=PH.list.find(x=>x.id===pid);if(!p)return;let v=document.getElementById("phView");if(!v){v=document.createElement("div");v.id="phView";document.body.appendChild(v)}
+ v.style.display="flex";v.innerHTML=`<img alt="" src="${PH.cache[pid]?`data:image/jpeg;base64,${PH.cache[pid]}`:""}"><div class="phvi"><div><b>${phEsc(p.sec)}</b> · ${phEsc(phWhen(p.at))} · ${phEsc(p.by||"")} ${phDist(p)}</div>
+ <div>${p.lat!=null?`📍 <a href="https://maps.google.com/?q=${p.lat},${p.lng}" target="_blank" rel="noopener">${(+p.lat).toFixed(5)}, ${(+p.lng).toFixed(5)}</a>${p.acc?" ±"+p.acc+" m":""} ${p.src==="exif-gps"?"(from the photo)":"(phone location when added)"}`:"No location on this photo"}${PH.ctx.team&&p.url?` · <a href="${phEsc(p.url)}" target="_blank" rel="noopener">Open in Drive</a>`:""}</div>
+ <input id="phVN" value="${phEsc(p.note||"")}" placeholder="Note"><div class="row"><button id="phVS" style="background:#2b7bb0;color:#fff">Save note</button><button id="phVX" style="background:#fff">Close</button>${PH.ctx.team?`<button id="phVD" style="background:#fde8e6;color:#a3361f">Delete photo</button>`:""}</div></div>`;
+ v.onclick=async e=>{const id=e.target.id;if(e.target===v||id==="phVX"){v.style.display="none";return}
+  if(id==="phVS"){const n=v.querySelector("#phVN").value;try{await window.__phCall("photoNote",{id:PH.ctx.id,pid,note:n});p.note=n;phRender();phThumbs()}catch(z){}v.style.display="none";return}
+  if(id==="phVD"){if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent="Tap again to delete";return}try{await window.__phCall("photoDel",{id:PH.ctx.id,pid});PH.list=PH.list.filter(x=>x.id!==pid);phRender();phThumbs()}catch(z){}v.style.display="none"}};
+ try{const r=await window.__phCall("photoGet",{id:PH.ctx.id,pid});if(r.ok){const im=v.querySelector("img");if(im)im.src="data:image/jpeg;base64,"+r.b64}}catch(e){}}
+
+window.__phCall=(a,p)=>BDcall(a,p);
+const phCtx=b=>({id:b.id,addr:b.address||"",rooms:(b.rooms||[]).filter(r=>!r.na).map(r=>(r.unit?r.unit+" — ":"")+r.name),by:"1HO",team:true,onClose:list=>{const x=window.__curBid();if(x&&x.id===b.id){x.photos=list;window.__bdRedraw()}}});
+document.addEventListener("click",e=>{const t=e.target.closest("[data-phopen]");if(!t)return;e.preventDefault();const b=window.__curBid();if(b)phOpen(phCtx(b))});
 </script>
 <datalist id="areaList"><option>Cleveland<option>Dayton</datalist><datalist id="tradeList"><option>Plumber<option>Electrician<option>HVAC<option>Roofer<option>Drywall<option>Painter<option>Flooring<option>Tile<option>Carpenter<option>Cabinets / countertops<option>Windows / doors<option>Siding / gutters<option>Masonry<option>Concrete<option>Landscaping<option>Tree service<option>Fencing<option>Garage doors<option>Insulation<option>Waterproofing<option>Appliances<option>Pest control<option>Cleaning<option>Dumpster / hauling<option>Handyman</datalist>
 </body>
