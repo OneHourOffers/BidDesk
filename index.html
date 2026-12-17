@@ -688,7 +688,7 @@ async function readTernusXlsx(file){if(!window.JSZip)throw new Error("Excel tool
  const cells={};for(const m of sx.matchAll(/<c r="([A-Z]+)(\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)){const [,col,row,attr,inner]=m;if(!inner)continue;const t=(attr.match(/t="(\w+)"/)||[])[1];let v;
   if(t==="s")v=SS[+((inner.match(/<v>([^<]*)<\/v>/)||[])[1])];else if(t==="inlineStr")v=dec([...inner.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(x=>x[1]).join(""));else{const vv=(inner.match(/<v>([^<]*)<\/v>/)||[])[1];v=vv==null?"":(t==="str"?dec(vv):vv)}
   (cells[row]=cells[row]||{})[col]=v}
- const lines=[];let total=null;for(const r of Object.keys(cells).map(Number).sort((a,b)=>a-b)){const c=cells[r];if(/total cost/i.test(String(c.C||""))&&c.D!=null&&c.D!==""){total=num(c.D);continue}if(r<10)continue;
+ const lines=[];let total=null;for(const r of Object.keys(cells).map(Number).sort((a,b)=>a-b)){const c=cells[r];if(/total cost/i.test(String(c.C||""))&&c.D!=null&&c.D!==""){total=num(c.D);continue}if(r<9)continue;
   let id=parseInt(c.A);const nm=String(c.B||"").trim();if(!(id>=1&&id<=TERN.length)&&nm)id=ternGuess(nm,String(c.C||""));
   const amt=num(c.D);if(id>=1&&id<=TERN.length&&amt){const ex=lines.find(x=>x.id===id);if(ex){ex.amt+=amt;const d=String(c.C||nm).trim();if(d)ex.desc=[ex.desc,d].filter(Boolean).join("\n")}else lines.push({id,amt,desc:String(c.C||"").trim()||(parseInt(c.A)?"":nm)})}}
  if(!lines.length)throw new Error("No approved lines found — is this Ternus's Rehab Budget sheet?");
