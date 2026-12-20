@@ -173,6 +173,7 @@ pre{white-space:pre-wrap;background:var(--bg);border-radius:8px;padding:10px;fon
 .pakpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px}.pakpi>div{background:#f7fafc;border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column}.pakpi span{font-size:11px;font-weight:800;color:var(--mute);text-transform:uppercase}.pakpi b{font-size:18px}.pakpi em{font-style:normal;font-size:12px;color:var(--mute)}
 .missbox{margin:10px 0;background:#fff4e5;border:1px solid #f0c68a;border-radius:12px;padding:10px 12px}.missbox.ok{background:#eef8f1;border-color:#b9dfc6}.missrow{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #f3dcb8}.missrow label{flex:1;display:flex;gap:10px;align-items:flex-start;cursor:pointer;text-align:left}.missrow label input{width:20px;height:20px;min-height:0;flex:0 0 20px;margin:2px 0 0;padding:0}.missrow label>span{flex:1}.missrow.on{opacity:.7}.missrow .ghost{font-size:12px;padding:3px 10px;min-height:28px}.missadd{display:flex;gap:6px;margin-top:6px}.missadd input{flex:1;font-size:13px;min-height:32px}
 .pjsw{display:flex;gap:4px;background:#eef3f6;border-radius:10px;padding:4px;margin:12px 0 8px;flex-wrap:wrap}.pjsw button{flex:1;border:0;background:none;border-radius:8px;padding:8px 10px;font-weight:700;font-size:14px;color:var(--mute);cursor:pointer;min-height:38px}.pjsw button.on{background:#fff;color:var(--ink,#0f2d3d);box-shadow:0 1px 3px rgba(0,0,0,.08)}.schstrip{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#fff8e1;border:1px solid #f1dfa6;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:13px}.schchip{background:#fff;border:1px solid #f1dfa6;border-radius:999px;padding:3px 10px}.schchip.wx{border-color:#f0c68a;background:#fff4e5}.schstrip .ghost{margin-left:auto;font-size:12px;padding:4px 10px;min-height:30px}.tlhd,.rmhd{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.tlnums{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin:6px 0}.tlnums b{color:var(--ink,#0f2d3d)}.tlfoot{margin-top:6px}.rmrow{border-top:1px solid var(--line);padding:8px 0}.rmits{margin:4px 0 0 18px;padding:0;font-size:13.5px}.rmtot{background:#f7fafc;padding:8px;border-radius:8px}
+.pjbtns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.pjbtns .ghost{font-weight:700}.pjbtns .ghost.on{background:#e8f1fb;border-color:#9fc3dc}
 </style>
 </head>
 <body>
@@ -975,9 +976,12 @@ function tlView(b,G){const W=((b.draws||{}).list)||[],dr={};for(const w of W)for
   ${notesHTML(b,"tl:"+l.id)}</div>`};
  const open=G.filter(g=>!DL.has(g.l.id)),fin=G.filter(g=>DL.has(g.l.id));
  return`<div class="grp g-ph">${open.map(card).join("")}</div>${fin.length?`<div class="grp g-dnhead"><div class="thead dnhead">✓ Completed</div>${fin.map(card).join("")}</div>`:""}`}
+/* buttons in Total Project: Project analysis and the room-by-room bid open on demand */
+const pjOpen=new Set();
+function pjExtras(b){const a=pjOpen.has(b.id+"|pa"),r=pjOpen.has(b.id+"|rooms");return`<div class="pjbtns"><button class="ghost${a?" on":""}" data-pjx="pa">📈 ${a?"Hide":"Project"} analysis</button><button class="ghost${r?" on":""}" data-pjx="rooms">🏠 ${r?"Hide room-by-room bid":"Room-by-room bid"}</button></div>${a?paHTML(b):""}${r?roomsView(b):""}`}
 function roomsView(b){const R=(b.rooms||[]).filter(r=>!r.na);if(!R.length)return`<p class="note">No rooms on this bid.</p>`;
  return`<div class="pvsec"><b>Room-by-room bid</b> <span class="note">the original labor bid and materials — read-only here. Edit them under “Edit rooms, bids &amp; materials”.</span>${R.map(r=>{const its=scopeItems(r),id=tlOfRoom(b,r),lab=roomSum(r),mt=matTotal(r);return`<div class="rmrow"><div class="rmhd"><b>${esc(r.unit?r.unit+" — ":"")}${esc(r.name)}</b><span class="note">→ #${id} ${esc(TERN[id-1]||"")}</span></div><div class="tlnums"><span>Labor <b>${lab?money(lab):"—"}</b></span><span>Materials <b>${mt?money(mt):"—"}</b></span><span>Total <b>${money(lab+mt)}</b></span></div>${r.note?`<div class="note">${esc(r.note)}</div>`:""}${its.length?`<ul class="rmits">${its.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`:""}</div>`}).join("")}<div class="rmrow rmtot"><b>Total</b><div class="tlnums"><span>Labor <b>${money(total(b))}</b></span><span>Materials <b>${money(matsAll(b))}</b></span><span>Total <b>${money(subTot(b))}</b></span></div></div></div>`}
-function pjBody(b){xpMigrate(b);const P=progOf(b),PH=xpPhases(b),MODE=pjModeOf(b),TLs=MODE!=="trade"&&b.kind!=="Rental Turn"?tlGroups(b):null,_pl=TLs&&TLs.length?TLs.map(g=>g.l.name):PH.map(p=>p.n);if(JSON.stringify(_pl)!==JSON.stringify(b.phList||[])){b.phList=_pl;if(!readOnly)save(b)}const T=PH.flatMap(p=>p.t),pp=progPct(b)||{n:0,of:0,amt:0,tot:0,pct:0},L=tkLines(b),H2=P.house=P.house||{},today=isoToday(),hk=l=>"f"+l.f.id;
+function pjBody(b){xpMigrate(b);const P=progOf(b),PH=xpPhases(b),_pl=PH.map(p=>p.n);if(JSON.stringify(_pl)!==JSON.stringify(b.phList||[])){b.phList=_pl;if(!readOnly)save(b)}const T=PH.flatMap(p=>p.t),pp=progPct(b)||{n:0,of:0,amt:0,tot:0,pct:0},L=tkLines(b),H2=P.house=P.house||{},today=isoToday(),hk=l=>"f"+l.f.id;
  const mats=L.filter(l=>l.q>0&&l.f.status!=="reuse"),matPh=l=>xphase([l.f.cat,l.f.product,l.f.where].filter(Boolean).join(" "),null),reuse=L.filter(l=>l.f.status==="reuse");
  const tdone=T.filter(o=>o.done).length;
  const sec=p=>{const x=p.x,ml=mats.filter(l=>{const m=matPh(l);return m===p.k||(m==="other"&&p.k==="fin")}),got=p.t.filter(o=>o.done).length;
@@ -1001,12 +1005,11 @@ function pjBody(b){xpMigrate(b);const P=progOf(b),PH=xpPhases(b),MODE=pjModeOf(b
  ${rcptHTML(b)}
  ${subPayHTML(b)}
  ${bvaHTML(b)}
- ${paHTML(b)}
+ ${pjExtras(b)}
  <div class="pgbar" style="margin-top:10px"><div class="pgtrack"><div style="width:${pp.pct}%"></div></div><b>${pp.pct}% complete</b><span class="note">${tdone} of ${T.length} tasks done${pp.tot?` · ${money(pp.amt)} of ${money(pp.tot)} labor`:""}</span></div>
  ${PH.some(p=>p.x.start)?"":`<p class="note">Add a start date to a phase and it moves to the top until that day.</p>`}
  <div class="pvsec"><b>Job notes</b>${notesHTML(b,"_job")}</div>
- ${pjSwitch(b,MODE)}
- ${MODE==="rooms"?roomsView(b):MODE==="lender"&&TLs&&TLs.length?schedStrip(UP,WX)+tlView(b,TLs):PH.length?grp("📅 Coming up — scheduled",UP,"uphead")+grp("☂ Weather-dependent — priority, do these first",WX,"wxhead")+(REST.length?`<div class="grp g-ph">${REST.map(sec).join("")}</div>`:"")+grp("✓ Completed",DN,"dnhead"):`<p class="note">No work written yet.</p>`}
+ ${PH.length?grp("📅 Coming up — scheduled",UP,"uphead")+grp("☂ Weather-dependent — priority, do these first",WX,"wxhead")+(REST.length?`<div class="grp g-ph">${REST.map(sec).join("")}</div>`:"")+grp("✓ Completed",DN,"dnhead"):`<p class="note">No work written yet.</p>`}
  ${reuse.length?`<p class="note"><b>Reusing:</b> ${reuse.map(l=>esc(l.f.cat+(l.f.product?" ("+l.f.product+")":""))).join(", ")}</p>`:""}
  ${na.length?`<p class="note"><b>Not needed on this house:</b> ${na.map(r=>esc(r.name)).join(", ")}</p>`:""}
  <p class="note">The scope runs in the order the work happens — demo, rough-ins, prep, paint, flooring, installs, finishing — with every room's work for that trade together. Check lines as they're done; checking a phase checks all of it. These same checks drive ${esc(settings.gcName||"GC")}'s "safe to pay" amount.</p>`}
@@ -1265,7 +1268,7 @@ function render(){if(pkgEdit&&pkgEditor())return;const b=bids.find(x=>x.id===sel
  ${rcptHTML(b)}
  ${subPayHTML(b)}
  ${bvaHTML(b)}
- ${paHTML(b)}
+ ${pjExtras(b)}
  <div style="margin-top:8px"><button id="shopCsv">Download materials shopping list</button></div>
  <div class="step"><h3>Send to ${g}</h3>
   <p class="note">Emails ${g} the full scope from your Gmail with a <b>Tap here to reply with your prices</b> button — it opens a reply with every area listed so he just types each price and hits Send. Then hit <b>Check email for ${g}'s reply</b> and his numbers load in.</p>
@@ -1678,7 +1681,7 @@ ed.addEventListener("click",e=>{const t=e.target.closest("button");if(!t)return;
  if(t.id==="drAddL"){const L=ternLines(b).filter(l=>l.amt>0),ln={};for(const l of L)ln[l.id]={rq:"",rc:""};D.list.push({id:rid(),req:isoToday(),recv:"",note:"",lines:ln});save(b);render();const c=ed.querySelectorAll(".dcard");c[c.length-1]?.scrollIntoView({block:"start"});return}
  if(d.missna!==undefined){const M=b.miss=b.miss||{};M[d.missna]=M[d.missna]==="na"?"":"na";if(!M[d.missna])delete M[d.missna];save(b);const y=scrollY;render();scrollTo(0,y);return}
  if(d.missdel!==undefined){settings.missList=(settings.missList||[]).filter(x=>x.k!==d.missdel);BDcall("saveSettings",{settings});const y=scrollY;render();scrollTo(0,y);return}
- if(d.pjmode!==undefined){pjMode=d.pjmode;try{localStorage.setItem("bd_pjmode",pjMode)}catch(e){}const y=scrollY;render();scrollTo(0,y);return}
+ if(d.pjx!==undefined){const k=b.id+"|"+d.pjx;pjOpen.has(k)?pjOpen.delete(k):pjOpen.add(k);const y=scrollY;render();scrollTo(0,y);return}
  if(d.paline!==undefined){const id=+d.paline;paOpen.has(id)?paOpen.delete(id):paOpen.add(id);const y=scrollY;render();scrollTo(0,y);return}
  if(d.tstar!==undefined){const T=b.tern=b.tern||{},S=new Set(T.stars||[]),id=+d.tstar;S.has(id)?S.delete(id):S.add(id);T.stars=[...S];save(b);const y=scrollY;render();scrollTo(0,y);return}
  if(d.drtog!==undefined){const id=isNaN(+d.drtog)?d.drtog:+d.drtog;drOpen.has(id)?drOpen.delete(id):drOpen.add(id);const y=scrollY;render();scrollTo(0,y);return}
