@@ -178,6 +178,7 @@ pre{white-space:pre-wrap;background:var(--bg);border-radius:8px;padding:10px;fon
 .paact{border:0;background:none;font:inherit;color:inherit;cursor:pointer;padding:2px 4px;border-radius:6px;border-bottom:1px dashed #9fc3dc}.paact:hover{background:#eef6fb}.paadd{margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)}.parow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}.parow select,.parow input{font-size:13px;padding:4px 8px;min-height:32px;border:1px solid #cfd9e0;border-radius:7px}.parow input[data-paw]{flex:1;min-width:140px}.parow input[data-paa]{width:110px;flex:0 0 110px}.parow input[data-pad]{width:150px;flex:0 0 150px}.parow select{flex:0 0 auto;width:auto}.parow select[data-palink]{flex:1 1 320px;max-width:520px}.parow .ghost{min-height:32px;padding:4px 14px}
 .lvpills{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:4px 0 10px}.lvpills .dstat{display:flex;flex-direction:column;gap:2px}.lvpills .dstat b{font-size:19px}.lvpills .of{font-style:normal;font-weight:600;color:var(--mute);font-size:15px}.lvpills i{font-style:normal;font-size:12px;color:var(--mute)}.bvlink{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}.bvlink:hover{color:#1d5f8c}.bvlist td{padding:0 0 8px 14px}.bvit{display:grid;grid-template-columns:90px minmax(0,1fr) auto;gap:10px;font-size:13px;padding:4px 0;border-bottom:1px dashed #e4ebf0}
 button.dpill{font:inherit;color:inherit;text-align:left;align-items:flex-start;cursor:pointer;width:100%}.lvpills u{text-decoration:none;display:inline}.lvpills .over{color:#c0392b;font-weight:700}.lvpills .lft{color:#1f7a4d;font-weight:700}button.dpill:hover{border-color:#9fc3dc}button.dpill.on{border-color:#2b7bb0;background:#eef6fb}.dpill .car{font-style:normal;font-size:11px;color:var(--mute)}.lvpills i.over{color:#c0392b;font-weight:700}.lvpills i:not(.over)+i{margin-top:-2px}.bvlistbox{margin-top:-2px}
+.vbtns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.vbtns>button{flex:1 1 auto}
 </style>
 </head>
 <body>
@@ -318,7 +319,7 @@ const today=()=>new Date().toISOString().slice(0,10);
 const rid=()=>Math.random().toString(36).slice(2,8);
 const toast=m=>{const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("show"),2600)};
 let db=null,bids=[],sel=null,settings={gcName:"Josh"},readOnly=false;
-window.__curBid=()=>bids.find(x=>x.id===sel);window.__bdSave=b=>save(b);window.__bdAddMiss=v=>{settings.missList=(settings.missList||[]).concat({k:"m"+Date.now().toString(36),t:v});BDcall("saveSettings",{settings});const y=scrollY;render();scrollTo(0,y)};window.__bdRedraw=()=>{try{render()}catch(e){}try{renderList()}catch(e){}};
+window.__curBid=()=>bids.find(x=>x.id===sel);window.__bdSave=b=>save(b);window.__toast=m=>toast(m);window.__pdfOf=(k,b)=>k==="gcb"?gcBidPdf(b):k==="fin"?finalPdf(b):k==="tw"?ternWorksheetPdf(b):jobPlanPdf(b);window.__bdAddMiss=v=>{settings.missList=(settings.missList||[]).concat({k:"m"+Date.now().toString(36),t:v});BDcall("saveSettings",{settings});const y=scrollY;render();scrollTo(0,y)};window.__bdRedraw=()=>{try{render()}catch(e){}try{renderList()}catch(e){}};
 const openCheck=new Set();
 
 const UNIT_SEP=" — ",baseName=r=>r.unit&&String(r.name||"").startsWith(r.unit+UNIT_SEP)?r.name.slice((r.unit+UNIT_SEP).length):r.name;
@@ -865,10 +866,10 @@ function finalHTML(b){const lf=laborFinal(b),g=esc(settings.gcName||"the GC");if
  
  <h4 class="sec" style="margin-top:14px">The three bids</h4>
  <div class="sowpick">
-  <div><b>1 · GC Bid</b><span class="note">What ${esc(settings.gcName||"the GC")} gets paid: each section's agreed labor, the pay schedule and signature lines.</span><button class="pri" id="gcbPdf">Download GC Bid</button></div>
-  <div><b>2 · 1HO Bid</b><span class="note">The actual project cost: agreed labor + finishes &amp; materials + your ${contPct(b)}% contingency.</span><button class="pri" id="finPdf">Download 1HO Bid</button><button class="ghost" id="finMail">Email it to me</button></div>
-  ${noLender(b)?`<div class="nalend"><b>3 · Lender Bid</b><span class="note">N/A — ${esc(b.kind)}, no lender on this one.</span></div>`:`<div><b>3 · Lender Bid</b><span class="note">Ternus's numbered lines with your lender amounts + their contingency. Set the amounts in the Lender Bid section below.</span><button class="pri" id="twPdf">Download Lender Bid</button></div>`}
- </div><p class="note" style="margin-top:6px">Also: <button class="linkish" id="jpPdf">Job Plan</button> — who is doing what, in order, no prices (for the crew).</p><p class="note" id="finSt"></p>`}
+  <div><b>1 · GC Bid</b><span class="note">What ${esc(settings.gcName||"the GC")} gets paid: each section's agreed labor, the pay schedule and signature lines.</span><div class="vbtns"><button class="pri" data-pdfview="gcb">👁 View</button><button class="ghost" id="gcbPdf">Download</button></div></div>
+  <div><b>2 · 1HO Bid</b><span class="note">The actual project cost: agreed labor + finishes &amp; materials + your ${contPct(b)}% contingency.</span><div class="vbtns"><button class="pri" data-pdfview="fin">👁 View</button><button class="ghost" id="finPdf">Download</button><button class="ghost" id="finMail">Email it to me</button></div></div>
+  ${noLender(b)?`<div class="nalend"><b>3 · Lender Bid</b><span class="note">N/A — ${esc(b.kind)}, no lender on this one.</span></div>`:`<div><b>3 · Lender Bid</b><span class="note">Ternus's numbered lines with your lender amounts + their contingency. Set the amounts in the Lender Bid section below.</span><div class="vbtns"><button class="pri" data-pdfview="tw">👁 View</button><button class="ghost" id="twPdf">Download</button></div></div>`}
+ </div><p class="note" style="margin-top:6px">Also: <button class="linkish" data-pdfview="jp">View</button> / <button class="linkish" id="jpPdf">download</button> the Job Plan — who is doing what, in order, no prices (for the crew).</p><p class="note" id="finSt"></p>`}
 /* ===== Progress: once the scope is final, check off each section and the project milestones with dates ===== */
 const MS_DEFAULT=["Closed on property","Work started","Clean out & demo complete","Rough-ins complete (plumbing, electrical, HVAC)","Rough-in inspection passed","Drywall complete","Paint complete","Flooring complete","Kitchen & baths complete","Punch list complete","Final inspection / walkthrough","Ternus draw requested","Ternus draw received","Listed / rented"];
 const isoToday=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
@@ -1941,6 +1942,11 @@ document.addEventListener("click",e=>{const t=e.target.closest("#missAdd");if(!t
 
 document.addEventListener("change",e=>{const t=e.target;if(!t.matches)return;if(t.matches("select[data-palink]")&&t.value){const b=window.__curBid();if(!b)return;const [kind,id]=t.value.split("|"),it=(b[kind]||[]).find(x=>String(x.id)===id);if(!it)return;it.tl=+t.dataset.palink;window.__bdSave(b);const y=scrollY;window.__bdRedraw();scrollTo(0,y)}
  if(t.matches("select[data-pas]")){const w=t.closest("[data-paform]").querySelector("[data-paw]");w.placeholder=t.value==="buy"?"Store (e.g. Home Depot)":t.value==="sub"?"Who (e.g. Nick)":"Note"}});
+
+/* open a bid PDF in a new browser tab instead of downloading it (the tab is opened right away so pop-up blockers allow it) */
+document.addEventListener("click",e=>{const t=e.target.closest("[data-pdfview]");if(!t)return;e.preventDefault();const b=window.__curBid();if(!b)return;const win=window.open("","_blank");
+ try{const k=t.dataset.pdfview,doc=window.__pdfOf(k,b),url=URL.createObjectURL(doc.output("blob"));if(win&&!win.closed)win.location.href=url;else{const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener";document.body.appendChild(a);a.click();a.remove()}setTimeout(()=>URL.revokeObjectURL(url),120000)}
+ catch(x){if(win)win.close();window.__toast((x&&x.message)||"Couldn't build the PDF")}});
 </script>
 <datalist id="areaList"><option>Cleveland<option>Dayton</datalist><datalist id="tradeList"><option>Plumber<option>Electrician<option>HVAC<option>Roofer<option>Drywall<option>Painter<option>Flooring<option>Tile<option>Carpenter<option>Cabinets / countertops<option>Windows / doors<option>Siding / gutters<option>Masonry<option>Concrete<option>Landscaping<option>Tree service<option>Fencing<option>Garage doors<option>Insulation<option>Waterproofing<option>Appliances<option>Pest control<option>Cleaning<option>Dumpster / hauling<option>Handyman</datalist>
 </body>
