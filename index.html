@@ -177,6 +177,7 @@ pre{white-space:pre-wrap;background:var(--bg);border-radius:8px;padding:10px;fon
 .pahdr{display:flex;justify-content:space-between;align-items:center;gap:10px}.pahdr .ghost{font-weight:700;min-height:38px}.pabox .patbl{background:#fff}
 .paact{border:0;background:none;font:inherit;color:inherit;cursor:pointer;padding:2px 4px;border-radius:6px;border-bottom:1px dashed #9fc3dc}.paact:hover{background:#eef6fb}.paadd{margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)}.parow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}.parow select,.parow input{font-size:13px;padding:4px 8px;min-height:32px;border:1px solid #cfd9e0;border-radius:7px}.parow input[data-paw]{flex:1;min-width:140px}.parow input[data-paa]{width:110px;flex:0 0 110px}.parow input[data-pad]{width:150px;flex:0 0 150px}.parow select{flex:0 0 auto;width:auto}.parow select[data-palink]{flex:1 1 320px;max-width:520px}.parow .ghost{min-height:32px;padding:4px 14px}
 .lvpills{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:4px 0 10px}.lvpills .dstat{display:flex;flex-direction:column;gap:2px}.lvpills .dstat b{font-size:19px}.lvpills .of{font-style:normal;font-weight:600;color:var(--mute);font-size:15px}.lvpills i{font-style:normal;font-size:12px;color:var(--mute)}.bvlink{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}.bvlink:hover{color:#1d5f8c}.bvlist td{padding:0 0 8px 14px}.bvit{display:grid;grid-template-columns:90px minmax(0,1fr) auto;gap:10px;font-size:13px;padding:4px 0;border-bottom:1px dashed #e4ebf0}
+button.dpill{font:inherit;color:inherit;text-align:left;align-items:flex-start;cursor:pointer;width:100%}.lvpills u{text-decoration:none;display:inline}.lvpills .over{color:#c0392b;font-weight:700}.lvpills .lft{color:#1f7a4d;font-weight:700}button.dpill:hover{border-color:#9fc3dc}button.dpill.on{border-color:#2b7bb0;background:#eef6fb}.dpill .car{font-style:normal;font-size:11px;color:var(--mute)}.lvpills i.over{color:#c0392b;font-weight:700}.lvpills i:not(.over)+i{margin-top:-2px}.bvlistbox{margin-top:-2px}
 </style>
 </head>
 <body>
@@ -548,6 +549,13 @@ function paHTML(b){const LA=ternLines(b),C=paCosts(b),hasT=LA.some(l=>l.approved
 /* Budget vs. actual — what the scope of work said vs. what has really been paid. Nothing here changes the budget. */
 function bva(b){const gc=(b.pays||[]).reduce((s,p)=>s+num(p.amt),0),sb=(b.subPays||[]).reduce((s,p)=>s+num(p.amt),0),fees=payFees(b)+(b.subPays||[]).reduce((s,p)=>s+num(p.fee),0),mat=matsActual(b),spent=gc+sb+fees+mat,scope=subTot(b),cont=contAmt(b);return{gc,sb,fees,mat,spent,scope,cont,budget:scope+cont}}
 const bvaOpen=new Set();
+/* the 4 summary squares: spent / budget, what's left, and tap one to see its payments in date order (this replaced the Budget vs. actual table) */
+function pillsHTML(b){const gcP=(b.pays||[]).reduce((s,p)=>s+num(p.amt),0),ma=matsActual(b),C=paCosts(b),sp=C.reduce((s,c)=>s+c.amt,0),sb=subPaid(b)+(b.subPays||[]).reduce((s,p)=>s+num(p.fee),0),fees=payFees(b),op=k=>bvaOpen.has(b.id+"|"+k);
+ const left=(bud,act)=>{const x=bud-act;return x<-0.5?`<u class="over">${money(-x)} over</u>`:`<u class="lft">${money(x)} left</u>`};
+ const pill=(k,t,a,of,sub,lf)=>`<button class="dstat dpill${op(k)?" on":""}" data-bvx="${k}"><span>${t} <em class="car">${op(k)?"▾":"▸"}</em></span><b>${a}${of?` <em class="of">/ ${of}</em>`:""}</b><i>${[lf,sub].filter(Boolean).join(" · ")}</i></button>`;
+ const list=k=>{const L=C.filter(c=>k==="gc"?c.kind==="pays":k==="mat"?c.kind==="receipts":k==="sub"?c.kind==="subPays":true).sort((a,c)=>String(a.date||"").localeCompare(String(c.date||"")));const nm={gc:(settings.gcName||"GC")+" payments",mat:"Materials receipts",sub:"Sub payments",all:"Everything spent"}[k];return`<div class="pvsec bvlistbox"><b>${nm}</b> <span class="note">${L.length} · ${money2(L.reduce((s,c)=>s+c.amt,0))}</span>${L.length?L.map(c=>`<div class="bvit"><span>${esc(c.date?fmtD(c.date):"—")}</span><span>${esc(c.who)}${k==="all"?` <span class="note">· ${{pays:"labor",receipts:"materials",subPays:"sub"}[c.kind]}</span>`:""}</span><b>${money2(c.amt)}</b></div>`).join(""):'<p class="note">Nothing logged yet.</p>'}</div>`};
+ const K=["gc","mat","sub","all"].find(op);
+ return`<div class="lvstats lvpills">${pill("gc","Labor",money(gcP),money(total(b)),"paid to "+esc(settings.gcName||"GC"),left(total(b),gcP))}${pill("mat","Materials",money(ma),money(matsAll(b)),"spent",left(matsAll(b),ma))}${sb?pill("sub","Subs",money(sb),"","paid · not in the budget",""):""}${pill("all","Total project",money(sp),money(allIn(b)),`spent · incl. ${money(contAmt(b))} contingency (${contPct(b)}%)${fees?` · ${money2(fees)} Melio fees`:""}`,left(allIn(b),sp))}</div>${K?list(K):""}`}
 function bvaHTML(b){const v=bva(b);if(!v.budget&&!v.spent)return"";
  const g=settings.gcName||"GC",d=(bud,act)=>{const x=bud-act;return x<-0.5?`<b style="color:#c0392b">${money(-x)} over</b>`:`${money(Math.max(0,x))} left`},bvOpen=k=>bvaOpen.has(b.id+"|"+k),lst=k=>{if(!k||!bvOpen(k))return"";const C=paCosts(b).filter(c=>k==="gc"?c.kind==="pays":k==="mat"?c.kind==="receipts":c.kind==="subPays").sort((a,c)=>String(a.date||"").localeCompare(String(c.date||"")));return`<tr class="bvlist"><td colspan="4">${C.length?C.map(c=>`<div class="bvit"><span>${esc(c.date?fmtD(c.date):"—")}</span><span>${esc(c.who)}</span><b>${money2(c.amt)}</b></div>`).join(""):'<span class="note">Nothing logged yet.</span>'}</td></tr>`},row=(n,bud,act,h,k)=>`<tr><td style="padding:6px 0">${k?`<button class="bvlink" data-bvx="${k}">${bvOpen(k)?"▾":"▸"} ${n}</button>`:n}${h?`<br><span class="note">${h}</span>`:""}</td><td style="text-align:right;padding:6px 0 6px 8px">${money(bud)}</td><td style="text-align:right;padding:6px 0 6px 8px">${money(act)}</td><td style="text-align:right;padding:6px 0 6px 8px">${d(bud,act)}</td></tr>${lst(k)}`;
  const over=v.spent-v.scope;
@@ -854,7 +862,7 @@ const laborFinal=b=>{const c=b.counter;return c&&(c.status==="accepted"||c.statu
 function finalHTML(b){const lf=laborFinal(b),g=esc(settings.gcName||"the GC");if(!total(b))return`<p class="note">Once ${g}'s labor is in, the final scope builds here.</p>`;
  return`<div class="flow"><div class="${lf?"ok":"mid"}"><b>1</b> Labor ${money(total(b))} ${lf?`— final ✓ <span class="note">(${esc(lf.how)}${lf.at?", "+esc(lf.at):""})</span>`:"— not final yet"}</div><div class="${matsAll(b)?"ok":"mid"}"><b>2</b> Materials ${money(matsAll(b))}</div><div class="ok"><b>3</b> Total project cost ${money(allIn(b))} <span class="note">(incl. ${contPct(b)}% contingency)</span></div></div>
  ${lf?(b.laborFinal&&!(b.counter&&["accepted","agreed"].includes(b.counter.status))?`<button class="ghost" id="finUnmark">Undo "labor final"</button>`:""):`<p class="note">Already settled the price with ${g} outside the counter-offer? Mark it final.</p><button class="ghost" id="finMark">Mark labor final at ${money(total(b))}</button>`}
- ${(()=>{const W=wxRooms(b);return W.length?`<div class="wxbox"><b>☂ Weather-dependent work</b> <span class="note">— check the forecast before scheduling</span>${W.map(r=>`<label class="wxrow"><input type="checkbox" data-wxdone="${esc(r.id)}" ${(b.wxDone||{})[r.id]?"checked":""}> <span><b>${esc(r.name)}</b> <span class="note">(${esc(wxOf(r))})</span></span><span>${roomSum(r)?money(roomSum(r)):""}</span></label>`).join("")}<p class="note" style="margin:4px 0 0">Tap ☂ on any section to add or remove it.</p></div>`:`<p class="note">No weather-dependent work found. Tap ☂ on a section to mark one.</p>`})()}
+ 
  <h4 class="sec" style="margin-top:14px">The three bids</h4>
  <div class="sowpick">
   <div><b>1 · GC Bid</b><span class="note">What ${esc(settings.gcName||"the GC")} gets paid: each section's agreed labor, the pay schedule and signature lines.</span><button class="pri" id="gcbPdf">Download GC Bid</button></div>
@@ -996,7 +1004,7 @@ function tlView(b,G){const W=((b.draws||{}).list)||[],dr={};for(const w of W)for
  return`<div class="grp g-ph">${open.map(card).join("")}</div>${fin.length?`<div class="grp g-dnhead"><div class="thead dnhead">✓ Completed</div>${fin.map(card).join("")}</div>`:""}`}
 /* buttons in Total Project: Project analysis and the room-by-room bid open on demand */
 const pjOpen=new Set();
-function pjExtras(b){const a=pjOpen.has(b.id+"|pa"),r=pjOpen.has(b.id+"|rooms");return`<div class="pjbtns"><button class="ghost${a?" on":""}" data-pjx="pa">📈 ${a?"Hide":"Project"} analysis</button><button class="ghost${r?" on":""}" data-pjx="rooms">🏠 ${r?"Hide room-by-room bid":"Room-by-room bid"}</button></div>${a?paHTML(b):""}${r?roomsView(b):""}`}
+function pjExtras(b){const a=pjOpen.has(b.id+"|pa"),r=pjOpen.has(b.id+"|rooms");return`<div class="pjbtns"><button class="ghost${a?" on":""}" data-pjx="pa">📈 ${a?"Hide":"Project"} analysis</button></div>${a?paHTML(b):""}`}
 function roomsView(b){const R=(b.rooms||[]).filter(r=>!r.na);if(!R.length)return`<p class="note">No rooms on this bid.</p>`;
  return`<div class="pvsec"><b>Room-by-room bid</b> <span class="note">the original labor bid and materials — read-only here. Edit them under “Edit rooms, bids &amp; materials”.</span>${R.map(r=>{const its=scopeItems(r),id=tlOfRoom(b,r),lab=roomSum(r),mt=matTotal(r);return`<div class="rmrow"><div class="rmhd"><b>${esc(r.unit?r.unit+" — ":"")}${esc(r.name)}</b><span class="note">→ #${id} ${esc(TERN[id-1]||"")}</span></div><div class="tlnums"><span>Labor <b>${lab?money(lab):"—"}</b></span><span>Materials <b>${mt?money(mt):"—"}</b></span><span>Total <b>${money(lab+mt)}</b></span></div>${r.note?`<div class="note">${esc(r.note)}</div>`:""}${its.length?`<ul class="rmits">${its.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`:""}</div>`}).join("")}<div class="rmrow rmtot"><b>Total</b><div class="tlnums"><span>Labor <b>${money(total(b))}</b></span><span>Materials <b>${money(matsAll(b))}</b></span><span>Total <b>${money(subTot(b))}</b></span></div></div></div>`}
 function pjBody(b){xpMigrate(b);const P=progOf(b),PH=xpPhases(b),_pl=PH.map(p=>p.n);if(JSON.stringify(_pl)!==JSON.stringify(b.phList||[])){b.phList=_pl;if(!readOnly)save(b)}const T=PH.flatMap(p=>p.t),pp=progPct(b)||{n:0,of:0,amt:0,tot:0,pct:0},L=tkLines(b),H2=P.house=P.house||{},today=isoToday(),hk=l=>"f"+l.f.id;
@@ -1019,15 +1027,14 @@ function pjBody(b){xpMigrate(b);const P=progOf(b),PH=xpPhases(b),_pl=PH.map(p=>p
  const grp=(title,list,c)=>list.length?`<div class="grp g-${c||"ph"}"><div class="thead ${c}">${esc(title)}</div>${list.map(sec).join("")}</div>`:"";
  const na=(b.rooms||[]).filter(r=>r.na);
  return`
- ${(()=>{const gcP=(b.pays||[]).reduce((s,p)=>s+num(p.amt),0),ma=matsActual(b),sp=paCosts(b).reduce((s,c)=>s+c.amt,0),sb=subPaid(b),pill=(t,a,of,sub)=>`<div class="dstat"><span>${t}</span><b>${a}${of?` <em class="of">/ ${of}</em>`:""}</b>${sub?`<i>${sub}</i>`:""}</div>`;
- return`<div class="lvstats lvpills">${pill("Labor",money(gcP),money(total(b)),"paid to "+esc(settings.gcName||"GC"))}${pill("Materials",money(ma),money(matsAll(b)),"spent")}${sb?pill("Subs",money(sb),"","paid · not in the budget"):""}${payFees(b)?pill("Melio fees",money2(payFees(b)),"",""):""}${pill("Total project",money(sp),money(allIn(b)),`spent · incl. ${money(contAmt(b))} contingency (${contPct(b)}%)`)}</div>`})()}
+ ${pillsHTML(b)}
+ ${(()=>{const W=wxRooms(b);return W.length?`<div class="wxbox"><b>☂ Weather-dependent work</b> <span class="note">— check the forecast before scheduling</span>${W.map(r=>`<label class="wxrow"><input type="checkbox" data-wxdone="${esc(r.id)}" ${(b.wxDone||{})[r.id]?"checked":""}> <span><b>${esc(r.name)}</b> <span class="note">(${esc(wxOf(r))})</span></span><span>${roomSum(r)?money(roomSum(r)):""}</span></label>`).join("")}<p class="note" style="margin:4px 0 0">Tap ☂ on any section to add or remove it.</p></div>`:""})()}
+ <div class="pvsec"><b>Job notes</b>${notesHTML(b,"_job")}</div>
  ${rcptHTML(b)}
  ${subPayHTML(b)}
- ${bvaHTML(b)}
  ${pjExtras(b)}
  <div class="pgbar" style="margin-top:10px"><div class="pgtrack"><div style="width:${pp.pct}%"></div></div><b>${pp.pct}% complete</b><span class="note">${tdone} of ${T.length} tasks done${pp.tot?` · ${money(pp.amt)} of ${money(pp.tot)} labor`:""}</span></div>
  ${PH.some(p=>p.x.start)?"":`<p class="note">Add a start date to a phase and it moves to the top until that day.</p>`}
- <div class="pvsec"><b>Job notes</b>${notesHTML(b,"_job")}</div>
  ${PH.length?grp("📅 Coming up — scheduled",UP,"uphead")+grp("☂ Weather-dependent — priority, do these first",WX,"wxhead")+(REST.length?`<div class="grp g-ph">${REST.map(sec).join("")}</div>`:"")+grp("✓ Completed",DN,"dnhead"):`<p class="note">No work written yet.</p>`}
  ${reuse.length?`<p class="note"><b>Reusing:</b> ${reuse.map(l=>esc(l.f.cat+(l.f.product?" ("+l.f.product+")":""))).join(", ")}</p>`:""}
  ${na.length?`<p class="note"><b>Not needed on this house:</b> ${na.map(r=>esc(r.name)).join(", ")}</p>`:""}
@@ -1286,7 +1293,7 @@ function render(){if(pkgEdit&&pkgEditor())return;const b=bids.find(x=>x.id===sel
  ${missHTML(b)}
  ${rcptHTML(b)}
  ${subPayHTML(b)}
- ${bvaHTML(b)}
+ 
  ${pjExtras(b)}
  <div style="margin-top:8px"><button id="shopCsv">Download materials shopping list</button></div>
  <div class="step"><h3>Send to ${g}</h3>
@@ -1700,7 +1707,7 @@ ed.addEventListener("click",e=>{const t=e.target.closest("button");if(!t)return;
  if(t.id==="drAddL"){const L=ternLines(b).filter(l=>l.amt>0),ln={};for(const l of L)ln[l.id]={rq:"",rc:""};D.list.push({id:rid(),req:isoToday(),recv:"",note:"",lines:ln});save(b);render();const c=ed.querySelectorAll(".dcard");c[c.length-1]?.scrollIntoView({block:"start"});return}
  if(d.missna!==undefined){const M=b.miss=b.miss||{};M[d.missna]=M[d.missna]==="na"?"":"na";if(!M[d.missna])delete M[d.missna];save(b);const y=scrollY;render();scrollTo(0,y);return}
  if(d.missdel!==undefined){settings.missList=(settings.missList||[]).filter(x=>x.k!==d.missdel);BDcall("saveSettings",{settings});const y=scrollY;render();scrollTo(0,y);return}
- if(d.bvx!==undefined){const k=b.id+"|"+d.bvx;bvaOpen.has(k)?bvaOpen.delete(k):bvaOpen.add(k);const y=scrollY;render();scrollTo(0,y);return}
+ if(d.bvx!==undefined){const k=b.id+"|"+d.bvx,was=bvaOpen.has(k);for(const x of [...bvaOpen])if(x.startsWith(b.id+"|"))bvaOpen.delete(x);if(!was)bvaOpen.add(k);const y=scrollY;render();scrollTo(0,y);return}
  if(d.pjx!==undefined){const k=b.id+"|"+d.pjx;pjOpen.has(k)?pjOpen.delete(k):pjOpen.add(k);const y=scrollY;render();scrollTo(0,y);return}
  if(d.paadd!==undefined){const f=t.closest("[data-paform]"),id=+d.paadd,src=f.querySelector("[data-pas]").value,who=f.querySelector("[data-paw]").value.trim(),amt=num(f.querySelector("[data-paa]").value),dt=f.querySelector("[data-pad]").value||isoToday(),uid=(src[0])+Date.now().toString(36);if(!amt){toast("Enter an amount");return}
   if(src==="sub")(b.subPays=b.subPays||[]).push({id:uid,date:dt,sub:who||"Sub",amt:String(amt),how:"",fee:"",note:"",tl:id});
