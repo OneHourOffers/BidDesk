@@ -264,10 +264,10 @@ const BID_DESK_API="https://script.google.com/macros/s/AKfycbxvNgTlW0NzR8Z_KVaP7
    if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(a)){o.querySelector(".bderr").textContent="Paste the Web app URL from your Apps Script deployment.";return}
    cfg.api=a;cfg.pass=p;o.querySelector(".bderr").textContent="Checking…";
    try{const r=await fetch(a,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"ping",key:p})});const j=await r.json();
-    if(j.ok){ls(LS.api,a);ls(LS.pass,p);o.style.display="none";window.BD.me=j.me;readyRes()}else o.querySelector(".bderr").textContent=j.error==="auth"?"Wrong password.":"Server said: "+j.error}
+    if(j.ok){ls(LS.api,a);ls(LS.pass,p);o.remove();window.BD.me=j.me;readyRes()}else o.querySelector(".bderr").textContent=j.error==="auth"?"Wrong password.":"Server said: "+j.error}
    catch(z){o.querySelector(".bderr").textContent="Couldn't reach the server — check the link and that the script is deployed for Anyone."}};
   o.querySelector("#bdGo").onclick=go;o.querySelector("#bdPass").onkeydown=e=>{if(e.key==="Enter")go()}}
- document.addEventListener("DOMContentLoaded",async()=>{if(cfg.api&&cfg.pass){try{const j=await call("ping");window.BD.me=j.me;readyRes();return}catch(z){}}showLogin()});
+ document.addEventListener("DOMContentLoaded",async()=>{if(cfg.api&&cfg.pass){try{const j=await call("ping");window.BD.me=j.me;const o=document.getElementById("bdLogin");if(o)o.remove();readyRes();return}catch(z){}}showLogin()});
  /* db: same calls the page already makes, stored in Drive by the back end */
  const db={doc(path){const [c,id]=path.split("/");return{
    async set(body){await ready;if(c==="settings")return call("saveSettings",{settings:body});const j=await call("saveBid",{bid:body});return j},
@@ -1221,7 +1221,16 @@ function prHTML(b){const M=clByWho(b),gc=clShortWho(settings.gcName||"GC"),names
  const ppl=[...P.values()].map(o=>{const x=M.get(o.n)||[...M.entries()].find(([k])=>k.toLowerCase()===o.n.toLowerCase())?.[1],paid=paidTo(o.n),notes=(b.subPays||[]).filter(p=>String(p.sub||"").toLowerCase()===o.n.toLowerCase()).map(p=>p.note).filter(Boolean);return`<div class="prp"><b>${esc(o.n)}</b><em class="catp ${o.role.has("GC")?"lab":"sub"}">${o.role.has("GC")?"GC":"Sub"}</em><span class="note">${[x?`${x.dn.length+x.td.length} checklist item${x.dn.length+x.td.length===1?"":"s"}`:"",paid?`paid ${money(paid)}`:"",notes.length?esc(notes.join("; ")):""].filter(Boolean).join(" · ")}</span></div>`}).join("");
  return`<div class="prbox"><div class="prcol"><h4>Who's done what</h4>${names.map(who).join("")}</div><div class="prcol"><h4>Everyone who's worked on the house</h4>${ppl||'<p class="note">Nobody yet.</p>'}</div></div>`}
 /* Quick notes: one free-text scratch pad per house, saved as you type */
-const qnHTML=b=>`<div class="qnbox"><label for="qnTa"><b>📝 Quick notes</b><span class="note" id="qnSt">${b.qnotes&&b.qnotesAt?"saved "+esc(fmtD(String(b.qnotesAt).slice(0,10))):""}</span></label><textarea id="qnTa" data-qn rows="3" placeholder="Anything to remember on this house — calls to make, things to check next visit…">${esc(b.qnotes||"")}</textarea><div class="qnsug" id="qnSug">${qnSugHTML(b)}</div></div>`;
+const qnHTML=b=>`<div class="qnbox"><label for="qnTa"><b>📝 Quick notes</b><span class="note" id="qnSt">${b.qnotes&&b.qnotesAt?"saved "+esc(fmtD(String(b.qnotesAt).slice(0,10))):""}</span></label><textarea id="qnTa" data-qn data-house="${esc(b.id)}" data-base="${esc(b.qnotes||"")}" rows="3" placeholder="Anything to remember on this house — calls to make, things to check next visit…">${esc(b.qnotes||"")}</textarea><div class="qnsug" id="qnSug">${qnSugHTML(b)}</div></div>`;
+/* Quick notes Claude adds from chat (op addQuickNote): bring them into a house that's open here without touching what's being typed */
+function qnTakeClaude(l,srv){const have=new Set((l.claudeAdded||[]).map(x=>x.id)),add=(srv.claudeAdded||[]).filter(a=>a.kind==="qnote"&&!have.has(a.id));if(!add.length)return;
+ l.claudeAdded=(l.claudeAdded||[]).concat(add);const ta=document.querySelector('textarea[data-qn][data-house="'+CSS.escape(l.id)+'"]');let txt=ta?ta.value:String(l.qnotes||"");
+ for(const a of add){const line="- "+String((a.d||{}).text||"").replace(/^\s*-\s*/,"").trim();if(line.length<3||txt.split("\n").includes(line))continue;
+  if(ta){const s0=ta.selectionStart,s1=ta.selectionEnd,f=document.activeElement===ta;ta.value=line+(ta.value?"\n"+ta.value:"");if(f){ta.selectionStart=s0+line.length+1;ta.selectionEnd=s1+line.length+1}}txt=line+(txt?"\n"+txt:"")}
+ l.qnotes=txt;if(ta)ta.dataset.base=txt;if(srv.qnotesAt)l.qnotesAt=srv.qnotesAt;save(l)}
+/* the house copy was refreshed from the server while the box was open: put any new lines from there on top of what's typed (lines deleted here stay deleted) */
+window.__qnMergeRemote=(ta,b)=>{const base=(ta.dataset.base||"").split("\n"),now=ta.value.split("\n"),add=String(b.qnotes||"").split("\n").filter(x=>x.trim()&&!base.includes(x)&&!now.includes(x));
+ if(!add.length)return;const pre=add.join("\n")+"\n",s0=ta.selectionStart,s1=ta.selectionEnd;ta.value=pre+ta.value;ta.selectionStart=s0+pre.length;ta.selectionEnd=s1+pre.length};
 /* Smart quick notes: a line like "Central Air being done Monday 12/28" → suggest putting 12/28 on the checklist's Central air line */
 const QN_ALIAS={hvac:"central air",ac:"central air","a/c":"central air",furnace:"furnace",shingles:"roof",roofing:"roof",sheetrock:"drywall",lvp:"flooring",floors:"flooring",floor:"flooring",cabinet:"cabinets",counters:"countertops",counter:"countertops",cleanout:"clean out",dumpster:"clean out",paint:"paint",painting:"paint"};
 const qnStem=w=>w.toLowerCase().replace(/[^a-z]/g,"").replace(/(ing|es|s)$/,"");
@@ -2023,7 +2032,7 @@ let mcp=null,dl=null;
  const timer=setTimeout(()=>{if(!bids.length)$("#list").innerHTML='<p class="empty">Can\'t reach saved bids yet — still trying.</p>'},10000);
  db.doc("settings/main").onSnapshot(s=>{if(s.exists){settings={...settings,...s.data()};seedDayton();const pa=(settings.subs||[]).filter(x=>x.pend).map(x=>x.id);if(pa.length){settings.subAck=[...new Set([...(settings.subAck||[]),...pa])];settings.subs.forEach(x=>{delete x.pend})}}if(settings.gcEmail&&!(settings.gcEmails||[]).length)settings.gcEmails=[settings.gcEmail];document.querySelectorAll("[data-set]").forEach(el=>{if(document.activeElement!==el)el.value=settings[el.dataset.set]||""});renderSubs();const a=document.activeElement;if(!(a&&ed.contains(a)))render()},()=>{});
  db.collection("bids").onSnapshot(s=>{if(!s.metadata.fromCache)clearTimeout(timer);const local=new Map(bids.map(b=>[b.id,b]));
-  bids=s.docs.map(d=>{const b=JSON.parse(JSON.stringify(d.data()));if(q[b.id]&&local.has(b.id)){const l=local.get(b.id),have=new Set((l.inbox||[]).map(x=>x.sid));for(const it of b.inbox||[])if(!have.has(it.sid))(l.inbox=l.inbox||[]).push(it);return l}const was=(b.rooms||[]).map(r=>r.id).join();fix(b);if(was&&was!==b.rooms.map(r=>r.id).join())setTimeout(()=>save(b),0);return b});
+  bids=s.docs.map(d=>{const b=JSON.parse(JSON.stringify(d.data()));if(q[b.id]&&local.has(b.id)){const l=local.get(b.id),have=new Set((l.inbox||[]).map(x=>x.sid));for(const it of b.inbox||[])if(!have.has(it.sid))(l.inbox=l.inbox||[]).push(it);qnTakeClaude(l,b);return l}const was=(b.rooms||[]).map(r=>r.id).join();fix(b);if(was&&was!==b.rooms.map(r=>r.id).join())setTimeout(()=>save(b),0);return b});
   if(!window.__draftsChecked){window.__draftsChecked=1;bids=restoreDrafts(bids).map(b=>fix(b))}
   let newBids=0;for(const b of bids)newBids+=processInbox(b);
   for(const b of local.values())if(!bids.some(x=>x.id===b.id)&&q[b.id])bids.push(b);
@@ -2143,7 +2152,7 @@ document.addEventListener("toggle",e=>{const t=e.target;if(!t.dataset||!t.datase
  document.addEventListener("focusout",e=>{const t=e.target;if(t.matches&&t.matches(SEL))setTimeout(()=>{if(t!==document.activeElement){const f=fmt(t.value);if(f!==t.value)t.value=f}},0)});
  let q=0;new MutationObserver(()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;pass(document)})}).observe(document.body,{childList:true,subtree:true});pass(document)})();
 (()=>{let tm=0;const fit=t=>{t.style.height="auto";t.style.height=Math.max(70,t.scrollHeight+2)+"px"};
- document.addEventListener("input",e=>{const t=e.target;if(!t.matches||!t.matches("textarea[data-qn]"))return;fit(t);const b=window.__curBid();if(!b)return;b.qnotes=t.value;b.qnotesAt=new Date().toISOString();const st=document.getElementById("qnSt");if(st)st.textContent="saving…";clearTimeout(tm);tm=setTimeout(()=>{window.__bdSave(b);const s2=document.getElementById("qnSt");if(s2)s2.textContent="saved ✓"},700)});
+ document.addEventListener("input",e=>{const t=e.target;if(!t.matches||!t.matches("textarea[data-qn]"))return;fit(t);const b=window.__curBid();if(!b)return;window.__qnMergeRemote&&window.__qnMergeRemote(t,b);b.qnotes=t.value;t.dataset.base=t.value;b.qnotesAt=new Date().toISOString();const st=document.getElementById("qnSt");if(st)st.textContent="saving…";clearTimeout(tm);tm=setTimeout(()=>{window.__bdSave(b);const s2=document.getElementById("qnSt");if(s2)s2.textContent="saved ✓"},700)});
  new MutationObserver(()=>{const t=document.querySelector("textarea[data-qn]");if(t&&!t.dataset.fit){t.dataset.fit=1;fit(t)}}).observe(document.body,{childList:true,subtree:true})})();
 document.addEventListener("click",e=>{if(e.target.closest&&e.target.closest("#mBack")){e.preventDefault();window.__mBack&&window.__mBack()}});
 document.addEventListener("click",e=>{const l=e.target.closest&&e.target.closest("[data-clqd]");if(!l)return;const inp=l.querySelector("input");if(inp&&inp.showPicker){e.preventDefault();try{inp.showPicker()}catch(x){inp.focus()}}});
