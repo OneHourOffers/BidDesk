@@ -546,9 +546,14 @@ function missHTML(b){const all=MISS.concat((settings.missList||[]).map(x=>({k:x.
  return`<div class="missbox${open?"":" ok"}"><b>${open?"⚠ Commonly missed — check before you lock the bid":"✓ Commonly missed items all checked"}</b>${all.map(x=>`<div class="missrow${M[x.k]?" on":""}"><label><input type="checkbox" data-miss="${esc(x.k)}" ${M[x.k]==="in"?"checked":""}> <span><b>${esc(x.t)}</b>${x.why?`<span class="note"> — ${esc(x.why)}</span>`:""}</span></label><button class="ghost" data-missna="${esc(x.k)}">${M[x.k]==="na"?"✓ N/A":"N/A"}</button>${x.custom?`<button class="x2" data-missdel="${esc(x.k)}" aria-label="Remove from list">✕</button>`:""}</div>`).join("")}<div class="missadd"><input id="missNew" placeholder="Add something we missed (saved for every house)…"><button class="ghost" id="missAdd">Add</button></div></div>`}
 /* Project analysis — per line: my estimate vs. what it actually cost vs. what Ternus allows. Costs are assigned to a line once (pays, sub payments, receipts carry .tl). */
 const paOpen=new Set();
+/* the thing that carries .tl: a whole receipt/payment, or one part of a split receipt ("<id>#<n>") */
+function costItem(b,kind,id){const m=String(id).match(/^(.*)#(\d+)$/),src=b[kind]||[];if(m){const r=src.find(x=>String(x.id)===m[1]);return r&&Array.isArray(r.split)?r.split[+m[2]]:null}return src.find(x=>String(x.id)===String(id))}
 function paCosts(b){const o=[];for(const p of b.pays||[])o.push({kind:"pays",id:p.id,date:p.date,who:(settings.gcName||"GC")+(p.note?" — "+p.note:""),amt:num(p.amt)+num(p.fee),tl:p.tl});
  for(const p of b.subPays||[])o.push({kind:"subPays",id:p.id,date:p.date,who:(p.sub||"Sub")+(p.note?" — "+p.note:""),amt:num(p.amt)+num(p.fee),tl:p.tl});
- for(const r of b.receipts||[])o.push({kind:"receipts",id:r.id,date:r.date,who:(r.store||"Receipt")+(r.note?" — "+r.note:""),amt:num(r.total),tl:r.tl});
+ for(const r of b.receipts||[]){const w=(r.store||"Receipt")+(r.note?" — "+r.note:"");
+  /* a receipt Josh bought for several parts of the house is split by item: one cost per line, tax shared out */
+  if(Array.isArray(r.split)&&r.split.length)r.split.forEach((x,i)=>o.push({kind:"receipts",id:r.id+"#"+i,rid:r.id,date:r.date,who:w+" · "+(x.what||"part "+(i+1)),amt:num(x.amt),tl:x.tl}));
+  else o.push({kind:"receipts",id:r.id,date:r.date,who:w,amt:num(r.total),tl:r.tl})}
  return o.filter(c=>c.amt).sort((a,c)=>String(c.date||"").localeCompare(String(a.date||"")))}
 /* how a line is usually paid: subbed out (demo, landscaping, HVAC…), bought (appliances), or Josh */
 const paSrcOf=n=>/demo|trash|landscap|hvac|furnace|boiler|duct/i.test(n)?"sub":/appliance|washer|dryer/i.test(n)?"buy":"gc";
@@ -588,7 +593,7 @@ function pillsHTML(b){const gcP=(b.pays||[]).reduce((s,p)=>s+num(p.amt),0),ma=ma
  const K=["gc","mat","sub"].find(op);
  return`<div class="lvstats lvpills lv3">${pill("gc","Labor",money(gcP),money(total(b)),"paid to "+esc(settings.gcName||"GC"),left(total(b),gcP))}${pill("mat","Materials",money(ma),money(matsAll(b)),"spent",left(matsAll(b),ma))}${pill("sub","Subs",money(sb),"",sb?"paid · not in the budget":"tap to log a payment","")}</div>${K==="sub"?(spOpen.add(b.id),subPayHTML(b)):K?list(K):""}`}
 const CATP={pays:["Labor","lab"],receipts:["Materials","mat"],subPays:["Sub","sub"]};
-function costLink(b,c){const src=(c.kind==="pays"?b.pays:c.kind==="subPays"?b.subPays:b.receipts)||[],x=src.find(z=>z.id===c.id)||{};if(x.url)return x.url;let q="";
+function costLink(b,c){const src=(c.kind==="pays"?b.pays:c.kind==="subPays"?b.subPays:b.receipts)||[],x=src.find(z=>z.id===(c.rid||c.id))||{};if(x.url)return x.url;let q="";
  if(c.kind==="receipts")q=x.order||String(x.file||"").replace(/\.pdf$/i,"")||[x.store,x.date].filter(Boolean).join(" ");
  else if(c.kind==="subPays"){const inv=(String(x.note||"").match(/#\s*([\w-]+)/)||[])[1];q=[x.sub,inv].filter(Boolean).join(" ")}
  else q=[settings.gcName||"",/melio/i.test(x.how||"")?"Melio":""].filter(Boolean).join(" ");
@@ -1131,7 +1136,7 @@ function lenderHTML(b){const D=b.draws=b.draws||{},W=D.list=D.list||[],T=b.tern|
  for(const w of W){if(w.lines&&Object.keys(w.lines).length){for(const id in w.lines){(per[id]=per[id]||{rq:0,rc:0});per[id].rq+=num(w.lines[id].rq);per[id].rc+=num(w.lines[id].rc)}}else{lump.rq+=num(w.amt);lump.rc+=num(w.got)}}
  const FEES=W.reduce((s,w)=>s+num(w.fee),0),NET=W.reduce((s,w)=>s+dNet(w),0),RQ=W.reduce((s,w)=>s+dAmt(w),0),RC=W.reduce((s,w)=>s+dGot(w),0),WT=W.reduce((s,w)=>{const a=dAp(w);return s+Math.max(0,(a!==null?a:dAmt(w))-dGot(w))},0),pct=ap?Math.round(RC/ap*100):0;
  const bar=(v,of)=>`<div class="lbar"><div style="width:${of?Math.min(100,Math.round(v/of*100)):0}%"></div></div>`;
- return`${viewHead(b,"Lender — Ternus scope &amp; draws")}<div class="tdslot">${ternDriveHTML(b)}</div>
+ return`${viewHead(b,"Lender — Ternus scope &amp; draws")}${qnHTML(b)}<div class="tdslot">${ternDriveHTML(b)}</div>
  <div class="dgrid lvstats ld6"><div class="dstat"><span>Requested</span><b>${money(RQ)}</b></div><div class="dstat ${WT>0?"warn":""}"><span>Waiting on</span><b>${money(WT)}</b></div><div class="dstat"><span>Received</span><b>${money(RC)}</b></div><div class="dstat"><span>Left to draw</span><b>${money(ap-RC)}</b></div><div class="dstat"><span>${AP?"Total approved":"Lender Bid"}</span><b>${money(ap)}</b></div><div class="dstat"><span>Draw fees</span><b>${FEES?"−"+money2(FEES):"$0"}</b></div></div>
  <div class="pgbar"><div class="pgtrack"><div style="width:${Math.min(100,pct)}%;background:#2b7bb0"></div></div><b>${pct}% drawn</b>${pp?`<span class="note">· work ${pp.pct}% complete</span>`:""}</div>
  <h3 style="margin-top:16px">Ternus scope of work</h3>
@@ -2060,12 +2065,12 @@ document.addEventListener("click",e=>{const t=e.target.closest("[data-phopen],[d
 
 document.addEventListener("change",e=>{const t=e.target;if(!t.matches||!t.matches("select[data-dradd]")||!t.value)return;const b=window.__curBid();if(!b)return;const k=t.dataset.dradd,w=((b.draws||{}).list||[])[+k];if(!w)return;window.__drShow.add((w.id||+k)+"|"+t.value);const v=t.value,y=scrollY;window.__bdRedraw();scrollTo(0,y);const inp=document.querySelector(`[data-dl="${k}|${v}|rq"]`);if(inp)inp.focus()});
 
-document.addEventListener("change",e=>{const t=e.target;if(!t.matches||!t.matches("select[data-tlset]"))return;const b=window.__curBid();if(!b)return;const [kind,id]=t.dataset.tlset.split("|"),it=(b[kind]||[]).find(x=>String(x.id)===id);if(!it)return;if(t.value)it.tl=+t.value;else delete it.tl;window.__bdSave(b);const y=scrollY;window.__bdRedraw();scrollTo(0,y)});
+document.addEventListener("change",e=>{const t=e.target;if(!t.matches||!t.matches("select[data-tlset]"))return;const b=window.__curBid();if(!b)return;const [kind,id]=t.dataset.tlset.split("|"),it=costItem(b,kind,id);if(!it)return;if(t.value)it.tl=+t.value;else delete it.tl;window.__bdSave(b);const y=scrollY;window.__bdRedraw();scrollTo(0,y)});
 
 document.addEventListener("change",e=>{const t=e.target;if(!t.matches||!t.matches("input[data-miss]"))return;const b=window.__curBid();if(!b)return;const M=b.miss=b.miss||{};if(t.checked)M[t.dataset.miss]="in";else delete M[t.dataset.miss];window.__bdSave(b);const y=scrollY;window.__bdRedraw();scrollTo(0,y)});
 document.addEventListener("click",e=>{const t=e.target.closest("#missAdd");if(!t)return;const i=document.getElementById("missNew"),v=(i&&i.value||"").trim();if(!v)return;window.__bdAddMiss(v)});
 
-document.addEventListener("change",e=>{const t=e.target;if(!t.matches)return;if(t.matches("select[data-palink]")&&t.value){const b=window.__curBid();if(!b)return;const [kind,id]=t.value.split("|"),it=(b[kind]||[]).find(x=>String(x.id)===id);if(!it)return;it.tl=+t.dataset.palink;window.__bdSave(b);const y=scrollY;window.__bdRedraw();scrollTo(0,y)}
+document.addEventListener("change",e=>{const t=e.target;if(!t.matches)return;if(t.matches("select[data-palink]")&&t.value){const b=window.__curBid();if(!b)return;const [kind,id]=t.value.split("|"),it=costItem(b,kind,id);if(!it)return;it.tl=+t.dataset.palink;window.__bdSave(b);const y=scrollY;window.__bdRedraw();scrollTo(0,y)}
  if(t.matches("select[data-pas]")){const w=t.closest("[data-paform]").querySelector("[data-paw]");w.placeholder=t.value==="buy"?"Store (e.g. Home Depot)":t.value==="sub"?"Who (e.g. Nick)":"Note"}});
 
 /* open a bid PDF in a new browser tab instead of downloading it (the tab is opened right away so pop-up blockers allow it) */
