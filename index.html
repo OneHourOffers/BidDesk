@@ -685,7 +685,8 @@ const DK=id=>"bd_draft_"+id;const lsSet=(k,v)=>{try{v==null?localStorage.removeI
 function saveState(t,cls){const el=document.getElementById("saveState");if(el){el.textContent=t;el.className="savest "+(cls||"")}}
 function pushSave(id){const p=q[id];if(!p||!p.body)return;const body=p.body;p.body=null;saveState("Saving…");
  p.chain=p.chain.then(()=>db.doc("bids/"+id).set(body)).then(()=>{if(!p.body){lsSet(DK(id),null);saveState("All changes saved ✓","ok")}}).catch(e=>{if(e&&e.code==="auth")return;if(!p.body)p.body=body;saveState("Not saved yet — draft kept on this device, retrying…","warn");clearTimeout(p.retry);p.retry=setTimeout(()=>pushSave(id),10000)})}
-function save(b){if(!db||readOnly)return;b.updated=new Date().toISOString();try{ternSyncSoon(b)}catch(e){}const id=b.id;q[id]=q[id]||{chain:Promise.resolve()};const p=q[id];
+function gcvOf(b){try{const S=stageOf(b),cp=clPctOf(b),pg=doneAt(b)?100:cp?cp.pct:((progPct(b)||{}).pct);return{pct:S.locked&&pg!=null?Math.max(0,Math.min(100,pg)):null,done:doneAt(b)||"",locked:!!S.locked}}catch(e){return null}}
+function save(b){if(!db||readOnly)return;b.updated=new Date().toISOString();{const g=gcvOf(b);if(g)b.gcv=g}try{ternSyncSoon(b)}catch(e){}const id=b.id;q[id]=q[id]||{chain:Promise.resolve()};const p=q[id];
  p.body=JSON.parse(JSON.stringify(b));lsSet(DK(id),JSON.stringify(p.body));saveState("Draft saved on this device…");clearTimeout(p.t);p.t=setTimeout(()=>pushSave(id),600)}
 function flushSaves(){for(const id in q){const p=q[id];if(p&&p.body){clearTimeout(p.t);pushSave(id)}}}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")flushSaves()});addEventListener("pagehide",flushSaves);
