@@ -712,13 +712,13 @@ function saveSettings(){if(!db||readOnly)return;clearTimeout(saveSettings.t);sav
 
 let subEdit=null,subAddOpen=false;
 function renderSubs(){const tAlpha=(x,y)=>(x==="Other")-(y==="Other")||x.localeCompare(y);const el=document.getElementById("subsList");if(!el)return;const aRank=x=>{const n=areaOf(x),k=AREAS.indexOf(n);return k<0?99:k};const all=[...(settings.subs||[])].sort((a,b)=>aRank(a)-aRank(b)||areaOf(a).localeCompare(areaOf(b))||tAlpha(tradeOf(a.trade),tradeOf(b.trade))||subLabel(a).localeCompare(subLabel(b)));
- const ac={};for(const s of all){const a=areaOf(s);ac[a]=(ac[a]||0)+1}if(subArea&&!ac[subArea])subArea="";
+ const ac={};for(const s of all){const a=areaOf(s);ac[a]=(ac[a]||0)+1}if(!ac[subArea])subArea=ac.Cleveland?"Cleveland":Object.keys(ac)[0]||"";
  const inA=subArea?all.filter(s=>areaOf(s)===subArea):all;
  const uc={y:inA.filter(usedSub).length};uc.n=inA.length-uc.y;if(subUsed&&!uc[subUsed])subUsed="";
  const inU=subUsed?inA.filter(s=>(subUsed==="y")===usedSub(s)):inA;
  const counts={};for(const s of inU){const t=tradeOf(s.trade);counts[t]=(counts[t]||0)+1}if(subFilter&&!counts[subFilter])subFilter="";
  const list=subFilter?inU.filter(s=>tradeOf(s.trade)===subFilter):inU;
- const achips=Object.keys(ac).length>1||subArea?`<div class="tchips"><button class="tchip${subArea?"":" on"}" data-af="">All areas</button>${Object.keys(ac).sort((a,b)=>(AREAS.indexOf(a)+1||99)-(AREAS.indexOf(b)+1||99)||a.localeCompare(b)).map(a=>`<button class="tchip${subArea===a?" on":""}" data-af="${esc(a)}">${esc(a)} ${ac[a]}</button>`).join("")}</div>`:"";
+ const achips=Object.keys(ac).length>1?`<div class="tchips">${Object.keys(ac).sort((a,b)=>(AREAS.indexOf(a)+1||99)-(AREAS.indexOf(b)+1||99)||a.localeCompare(b)).map(a=>`<button class="tchip${subArea===a?" on":""}" data-af="${esc(a)}">${esc(a)} ${ac[a]}</button>`).join("")}</div>`:"";
  const uchips=`<div class="tchips"><button class="tchip${subUsed?"":" on"}" data-uf="">Used or not</button><button class="tchip${subUsed==="y"?" on":""}" data-uf="y">✓ Used before ${uc.y}</button><button class="tchip${subUsed==="n"?" on":""}" data-uf="n">Not used yet ${uc.n}</button></div>`;
  const chips=all.length?achips+uchips+`<div class="tchips"><button class="tchip${subFilter?"":" on"}" data-tf="">All trades ${inU.length}</button>${Object.keys(counts).sort((a,b)=>tAlpha(a,b)).map(t=>`<button class="tchip${subFilter===t?" on":""}" data-tf="${esc(t)}">${esc(t)} ${counts[t]}</button>`).join("")}</div>`:"";
  document.getElementById("subsCount").textContent=all.length?`(${all.length})`:"";
