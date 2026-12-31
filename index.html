@@ -1143,9 +1143,9 @@ const clComp=(b,g,L,row)=>L.length?`<details class="clcomp" data-clcomp="${esc(b
 const clQD=i=>{const od=i.date&&!i.done&&i.date<isoToday();return`<label class="clqd${i.date?" set":""}${od?" late":""}" data-clqd="1"><span>📅 ${i.date?esc(fmtD(i.date))+(od?" · overdue":""):'<i class="lbl">Add date</i>'}</span><input type="date" data-clf="${esc(i.id)}|date" value="${esc(i.date||"")}" aria-label="Date"></label>`};
 const clChips=(i,w)=>{const c=[];if(w)c.push(`<span class="clwc">👷 ${esc(w)}</span>`);if(i.note)c.push(`📝 ${esc(i.note.length>90?i.note.slice(0,90)+"…":i.note)}`);return c.length?`<span class="clchips">${c.join('<span class="dot">·</span>')}</span>`:""};
 const clPh=(g,i)=>{const sec=g.n+" — "+i.label,n=((window.__curBid()||{}).photos||[]).filter(f=>f.sec===sec||String(f.sec).toLowerCase()===i.label.toLowerCase()).length;return`<button class="clib clph ${n?"has":"none"}" data-phsec="${esc(sec)}" aria-label="${n?n+" photo"+(n===1?"":"s"):"Add a photo"} of ${esc(i.label)}">📷 ${n||"+"}</button>`};
-/* materials: "n" still need (red), "y" have (yellow), "none" nothing to buy (plain). Unset = need, except Finish up */
+/* materials: "n" still need (red), "y" have or ordered (yellow; eta = estimated delivery while on order), "none" nothing to buy (plain). Unset = need, except Finish up */
 const clMS=i=>i.mat||(i.g==="fin"?"none":"n"),clMC=i=>({n:" mneed",y:" mhave"})[clMS(i)]||"";
-const clMat=i=>{const m=clMS(i);return i.done||m==="none"?"":`<button type="button" class="clmat ${m==="y"?"y":"n"}" data-clmat="${esc(i.id)}|${m==="y"?"n":"y"}">${m==="y"?"✓ Have materials":"Need materials"}</button>`};
+const clMat=i=>{const m=clMS(i);return i.done||m==="none"?"":`<button type="button" class="clmat ${m==="y"?"y":"n"}" data-clmat="${esc(i.id)}|${m==="y"?"n":"y"}">${m==="y"?(i.eta?"✓ Ordered · est. "+esc(fmtD(i.eta)):"✓ Have materials"):"Need materials"}</button>`};
 const clNM=i=>{const z=clMS(i)==="none";return`<button type="button" class="ghost wide" data-clmat="${esc(i.id)}|${z?"n":"none"}">${z?"This line needs materials":"Nothing to buy for this line"}</button>`};
 const clNote=new Set();
 const clNB=i=>`<button class="clib clnb${clNote.has(i.id)?" on":""}" data-clnote="${esc(i.id)}">${clNote.has(i.id)?"✕ <i class=\"lbl\">Close note</i>":i.note?"📝 <i class=\"lbl\">Edit note</i>":"📝 <i class=\"lbl\">Add note</i>"}</button>`;
@@ -2067,7 +2067,7 @@ ed.addEventListener("click",e=>{const t=e.target.closest("button");if(!t)return;
  if(d.clmode!==undefined){clMode=d.clmode;try{localStorage.setItem("bd_clmode",clMode)}catch(e){}const y=scrollY;render();scrollTo(0,y);return}
  if(d.cledit!==undefined){clEdit.has(d.cledit)?clEdit.delete(d.cledit):clEdit.add(d.cledit);const y=scrollY;render();scrollTo(0,y);return}
  if(d.cldone!==undefined){const k=b.id+"|"+d.cldone;clShowDone.has(k)?clShowDone.delete(k):clShowDone.add(k);const y=scrollY;render();scrollTo(0,y);return}
- if(d.clmat!==undefined){const [iid,v]=d.clmat.split("|"),it=b.cl.I.find(i=>i.id===iid);if(it){it.mat=v;save(b);const y=scrollY;render();scrollTo(0,y)}return}
+ if(d.clmat!==undefined){const [iid,v]=d.clmat.split("|"),it=b.cl.I.find(i=>i.id===iid);if(it){it.mat=v;delete it.eta;save(b);const y=scrollY;render();scrollTo(0,y)}return}
  if(d.clnote!==undefined){clNote.has(d.clnote)?clNote.delete(d.clnote):clNote.add(d.clnote);const y=scrollY;render();scrollTo(0,y);const ta=ed.querySelector(`textarea[data-clf="${d.clnote}|note"]`);if(ta)ta.focus();return}
  if(d.clinfo!==undefined){clInfo.has(d.clinfo)?clInfo.delete(d.clinfo):clInfo.add(d.clinfo);const y=scrollY;render();scrollTo(0,y);return}
  if(d.clrstep!==undefined){const [gk,dir]=d.clrstep.split("|"),C=clOf(b),g=C.G.find(x=>x.k===gk);if(!g)return;const base=g.n.replace(/s$/,""),its=C.I.filter(i=>i.g===gk);
