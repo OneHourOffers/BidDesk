@@ -1440,7 +1440,7 @@ function qnScan(b){if(!b||!b.qnotes||!b.cl||!b.cl.I)return[];const C=clOf(b),out
   if(!cand.length||cand.length>6)continue;
   for(const i of cand){if(i.done)continue;const k=out.findIndex(o=>o.i.id===i.id),o={i,d,line,g:(C.G.find(x=>x.k===i.g)||{}).n||""};if(k>=0)out[k]=o;else out.push(o)}}}
  return out.filter(o=>o.i.date!==o.d)}
-function qnSugHTML(b){const S=qnScan(b);if(!S.length)return"";
+function qnSugHTML(b){return"";/* "Dates in your notes" box turned off Dec 30 2026: too much going on. Delete this return to bring it back */const S=qnScan(b);if(!S.length)return"";
  return`<div class="qnsugbox"><b>📅 Dates in your notes</b>${S.map(o=>`<div class="qnsr"><span><b>${esc(o.i.label)}</b>${o.g?` <span class="note">· ${esc(o.g)}</span>`:""} → ${esc(fmtD(o.d))}${o.i.date?` <span class="note">(now ${esc(fmtD(o.i.date))})</span>`:""}<br><span class="note">“${esc(o.line.length>90?o.line.slice(0,88).replace(/\s+\S*$/,"")+"…":o.line)}”</span></span><button class="ghost" data-qnapply="${esc(o.i.id)}|${o.d}">Set date</button></div>`).join("")}${S.length>1?`<button class="ghost" data-qnapply="__all">Set all ${S.length}</button>`:""}</div>`}
 document.addEventListener("click",e=>{const t=e.target.closest&&e.target.closest("[data-qnapply]");if(!t)return;const b=cur();if(!b)return;const C=clOf(b);
  const todo=t.dataset.qnapply==="__all"?qnScan(b).map(o=>[o.i.id,o.d]):[t.dataset.qnapply.split("|")];
