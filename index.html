@@ -353,7 +353,7 @@ const today=()=>new Date().toISOString().slice(0,10);
 const rid=()=>Math.random().toString(36).slice(2,8);
 const toast=m=>{const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("show"),2600)};
 let db=null,bids=[],sel=null,settings={gcName:"Josh"},readOnly=false;
-window.__mBack=()=>{sel=null;pillView="";renderList();render();scrollTo(0,0)};window.__curBid=()=>bids.find(x=>x.id===sel);window.__bdSave=b=>save(b);window.__toast=m=>toast(m);window.__pdfOf=(k,b)=>k==="gcb"?gcBidPdf(b):k==="fin"?finalPdf(b):k==="tw"?ternWorksheetPdf(b):jobPlanPdf(b);window.__bdAddMiss=v=>{settings.missList=(settings.missList||[]).concat({k:"m"+Date.now().toString(36),t:v});BDcall("saveSettings",{settings});const y=scrollY;render();scrollTo(0,y)};window.__bdRedraw=()=>{try{render()}catch(e){}try{renderList()}catch(e){}};
+window.__mBack=()=>{sel=null;pillView="";renderList();render();scrollTo(0,0)};window.__curBid=()=>bids.find(x=>x.id===sel);window.__bdSave=b=>save(b);window.__toast=m=>toast(m);window.__pdfOf=(k,b)=>k==="gcb"?gcBidPdf(b):k==="fin"?finalPdf(b):k==="tw"?ternWorksheetPdf(b):jobPlanPdf(b);window.__pdfTitle=(k,b)=>pdfFile(b,k==="gcb"?"GC Bid":k==="fin"?"1HO Bid":k==="tw"?"Lender Bid":"Job Plan").replace(/\.PDF$/,"");window.__bdAddMiss=v=>{settings.missList=(settings.missList||[]).concat({k:"m"+Date.now().toString(36),t:v});BDcall("saveSettings",{settings});const y=scrollY;render();scrollTo(0,y)};window.__bdRedraw=()=>{try{render()}catch(e){}try{renderList()}catch(e){}};
 const openCheck=new Set();
 
 const UNIT_SEP=" — ",baseName=r=>r.unit&&String(r.name||"").startsWith(r.unit+UNIT_SEP)?r.name.slice((r.unit+UNIT_SEP).length):r.name;
@@ -1565,7 +1565,10 @@ function finalPdf(b){if(!window.jspdf)throw new Error("PDF tools didn't load —
   theme:"plain",styles:{fontSize:10,cellPadding:6,textColor:ink},columnStyles:{0:{halign:"right"},1:{cellWidth:110,halign:"right",fontStyle:"bold"}},margin:{left:W/2,right:L}});
  const pc=d.getNumberOfPages();for(let i=1;i<=pc;i++){d.setPage(i);d.setFontSize(8);d.setTextColor(...mute);d.text(`1HO Holdings LLC · Final Scope of Work · ${b.address||b.id}`,L,770);d.text(`Page ${i} of ${pc}`,W-L,770,{align:"right"})}
  return d}
-const finalName=b=>`1HO-Bid_${(b.address||"property").replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"")}.pdf`;
+/* PDF file names: "Iroquois - GC Bid.PDF" — street name only; the house number is added when two houses share a street */
+const pdfStreet=a=>{const s=String(a||"").split(",")[0].replace(/\s+(#|apt\b|unit\b).*$/i,"").trim().replace(/^\d+[A-Za-z]?(-\d+)?\s+/,"").replace(/\s+(street|st|avenue|ave|av|road|rd|drive|dr|trail|trl|tr|lane|ln|court|ct|boulevard|blvd|place|pl|circle|cir|terrace|ter|parkway|pkwy|way|highway|hwy)\b.*$/i,"");return s.replace(/[\\/:*?"<>|]+/g," ").replace(/\s+/g," ").trim()};
+const pdfFile=(b,doc)=>{const st=pdfStreet(b.address),no=(String(b.address||"").match(/^\s*(\d+\S*)/)||[])[1],dup=st&&no&&bids.some(x=>x.id!==b.id&&pdfStreet(x.address).toLowerCase()===st.toLowerCase());return`${(dup?no+" ":"")+(st||"Property")} - ${doc}.PDF`};
+const finalName=b=>pdfFile(b,"1HO Bid");
 /* negotiation: counter the GC's labor bid line by line */
 function negLines(b){const out=[];for(const r of b.rooms||[]){if(num(r.labor))out.push(["L|"+r.id,r.name,num(r.labor)]);for(const a of r.added||[])if(num(a.labor))out.push(["A|"+r.id+"|"+a.item,r.name+" — + "+a.item,num(a.labor)])}return out}
 const offerOf=(b,k,h)=>{const v=(b.cdraft||{})[k];return has(v)?num(v):h};
@@ -1682,7 +1685,7 @@ function message(b){const g=(settings.gcName||"").split(" ")[0]||"Hey",rooms=sen
  out.push("","Anything I missed, add it like:",`+ ${rooms[0]?rooms[0].name:"Kitchen"}: what needs done - $`,"","Thanks!"+(settings.myName?" — "+settings.myName:""));
  return out.join("\n")}
 /* lender-grade Scope of Work PDF */
-const pdfName=b=>`Scope-of-Work_${(b.address||"property").replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"")}.pdf`;
+const pdfName=b=>pdfFile(b,"Scope of Work");
 function sow(b,li){if(!window.jspdf){toast("PDF tools didn't load — reload the page");return null}if(!b.address){toast("Add the address first");return null}
  const rooms=sent(b);if(!li&&!rooms.some(r=>r.note.trim()||r.items.length)){toast("Add notes to at least one room first");return null}if(li&&!b.sow){toast("Build the line-by-line scope first");return null}
  const {jsPDF}=window.jspdf,d=new jsPDF({unit:"pt",format:"letter"}),W=612,L=48,ink=[11,35,48],mute=[86,112,128],pet=[3,75,104];
@@ -1944,7 +1947,7 @@ ed.addEventListener("click",async e=>{const t=e.target.closest("button");if(!t||
  if(t.id==="finMark"){b.laborFinal={at:new Date().toLocaleString(),total:total(b)};(b.negLog=b.negLog||[]).push({at:b.laborFinal.at,who:"us",status:"agreed",total:total(b),note:"Marked labor final"});save(b);render();$("#final")?.scrollIntoView({block:"start"});toast("Labor marked final");return}
  if(t.id==="finUnmark"){delete b.laborFinal;delete b.agreedSnap;save(b);render();return}
  if(t.id==="jpPdf"||t.id==="twPdf"||t.id==="gcbPdf"){if(!dl){toast("Downloads aren't available in this view");return}if(t.id==="twPdf"&&!ternLines(b).length){toast("Add labor or material costs first");return}
-  try{const doc=t.id==="jpPdf"?jobPlanPdf(b):t.id==="gcbPdf"?gcBidPdf(b):ternWorksheetPdf(b),nm=(t.id==="jpPdf"?"Job-Plan_":t.id==="gcbPdf"?"GC-Bid_":"Lender-Bid_")+(b.address||"property").replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"")+".pdf";await dl.save({filename:nm,data:doc.output("blob")});toast(t.id==="jpPdf"?"Job Plan saved":t.id==="gcbPdf"?"GC Bid saved":"Lender Bid saved")}
+  try{const doc=t.id==="jpPdf"?jobPlanPdf(b):t.id==="gcbPdf"?gcBidPdf(b):ternWorksheetPdf(b),nm=pdfFile(b,t.id==="jpPdf"?"Job Plan":t.id==="gcbPdf"?"GC Bid":"Lender Bid");await dl.save({filename:nm,data:doc.output("blob")});toast(t.id==="jpPdf"?"Job Plan saved":t.id==="gcbPdf"?"GC Bid saved":"Lender Bid saved")}
   catch(z){if(!(z&&z.code==="declined"))toast((z&&z.message)||"Couldn't build the PDF")}return}
  let doc;try{doc=finalPdf(b)}catch(x){toast(x.message||"Couldn't build the PDF");return}
  if(t.id==="finPdf"){if(!dl){toast("Downloads aren't available in this view");return}try{await dl.save({filename:finalName(b),data:doc.output("blob")});toast("Final scope saved")}catch(z){if(!(z&&z.code==="declined"))toast("Couldn't save the PDF here")}return}
@@ -2196,10 +2199,10 @@ ed.addEventListener("click",async e=>{const b=cur();if(!b)return;const t=e.targe
  if(t.id==="shopCsv"){const rows=[["Room","Item","Qty","Unit","Cost each","Total"]];for(const r of matRooms(b))for(const m of r.mats||[])if(m.d.trim())rows.push([r.name,m.d,m.q,m.u,m.c,matSum(m)?matSum(m).toFixed(2):""]);
   if(rows.length<2){toast("Add materials to a room first");return}rows.push(["","","","","Total",matsAll(b).toFixed(2)]);
   const csv=rows.map(r=>r.map(c=>`"${String(c??"").replace(/"/g,'""')}"`).join(",")).join("\n");
-  if(!dl){toast("Downloads aren't available in this view");return}try{await dl.save({filename:pdfName(b).replace("Scope-of-Work","Materials").replace(".pdf",".csv"),data:csv});toast("Shopping list saved")}catch(z){if(z&&z.code!=="declined")toast("Couldn't save here")}return}
+  if(!dl){toast("Downloads aren't available in this view");return}try{await dl.save({filename:pdfFile(b,"Materials").replace(/\.PDF$/,".csv"),data:csv});toast("Shopping list saved")}catch(z){if(z&&z.code!=="declined")toast("Couldn't save here")}return}
  if(t.id==="buildSow"){buildSow(b);save(b);render();$("#sow").scrollIntoView({behavior:"smooth"});return}
  if(t.id==="rebuildSow"){if(d.sure){buildSow(b);save(b);render();toast("Rebuilt from rooms")}else{d.sure=1;t.textContent="Tap again — replaces your line edits"}return}
- if(t.id==="sowPdf"){const x=sow(b,true);if(!x)return;if(!dl){toast("Downloads aren't available in this view");return}try{await dl.save({filename:pdfName(b).replace("Scope-of-Work","Scope-of-Work-Line-Items"),data:x.output("blob")});toast("PDF saved")}catch(z){if(z&&z.code!=="declined")toast("Couldn't save the PDF here")}return}
+ if(t.id==="sowPdf"){const x=sow(b,true);if(!x)return;if(!dl){toast("Downloads aren't available in this view");return}try{await dl.save({filename:pdfFile(b,"Scope of Work Line Items"),data:x.output("blob")});toast("PDF saved")}catch(z){if(z&&z.code!=="declined")toast("Couldn't save the PDF here")}return}
  if(d.sadd!==undefined){b.sow.rooms[+d.sadd].lines.push({d:"",c:""});save(b);render();const ins=ed.querySelectorAll(`[data-s="${d.sadd}"][data-lk="d"]`);ins[ins.length-1]?.focus();return}
  if(d.sdel){const [k,m]=d.sdel.split(":");b.sow.rooms[+k].lines.splice(+m,1);save(b);render();return}
  if(d.useResp!==undefined){const r=b.responses[+d.useResp];for(const x of b.rooms){const v=r.rooms.find(y=>y.id===x.id);x.labor=v?v.labor:"";x.added=v?JSON.parse(JSON.stringify(v.added||[])):[]}save(b);render();toast("Using that bid");return}});
@@ -2334,7 +2337,7 @@ document.addEventListener("change",e=>{const t=e.target;if(!t.matches)return;if(
 
 /* open a bid PDF in a new browser tab instead of downloading it (the tab is opened right away so pop-up blockers allow it) */
 document.addEventListener("click",e=>{const t=e.target.closest("[data-pdfview]");if(!t)return;e.preventDefault();const b=window.__curBid();if(!b)return;const win=window.open("","_blank");
- try{const k=t.dataset.pdfview,doc=window.__pdfOf(k,b),url=URL.createObjectURL(doc.output("blob"));if(win&&!win.closed)win.location.href=url;else{const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener";document.body.appendChild(a);a.click();a.remove()}setTimeout(()=>URL.revokeObjectURL(url),120000)}
+ try{const k=t.dataset.pdfview,doc=window.__pdfOf(k,b),_t=doc.setProperties({title:window.__pdfTitle(k,b)}),url=URL.createObjectURL(doc.output("blob"));if(win&&!win.closed)win.location.href=url;else{const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener";document.body.appendChild(a);a.click();a.remove()}setTimeout(()=>URL.revokeObjectURL(url),120000)}
  catch(x){if(win)win.close();window.__toast((x&&x.message)||"Couldn't build the PDF")}});
 
 document.addEventListener("change",e=>{const t=e.target;if(!t.matches||!t.matches("input[data-clck]"))return;const b=window.__curBid();if(!b||!b.cl)return;const it=b.cl.I.find(i=>i.id===t.dataset.clck);if(!it)return;it.done=t.checked;it.at=t.checked?new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10):"";window.__bdSave(b);const y=scrollY;window.__bdRedraw();scrollTo(0,y)});
