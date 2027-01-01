@@ -1567,7 +1567,7 @@ function finalPdf(b){if(!window.jspdf)throw new Error("PDF tools didn't load —
  return d}
 /* PDF file names: "Iroquois - GC Bid.PDF" — street name only; the house number is added when two houses share a street */
 const pdfStreet=a=>{const s=String(a||"").split(",")[0].replace(/\s+(#|apt\b|unit\b).*$/i,"").trim().replace(/^\d+[A-Za-z]?(-\d+)?\s+/,"").replace(/\s+(street|st|avenue|ave|av|road|rd|drive|dr|trail|trl|tr|lane|ln|court|ct|boulevard|blvd|place|pl|circle|cir|terrace|ter|parkway|pkwy|way|highway|hwy)\b.*$/i,"");return s.replace(/[\\/:*?"<>|]+/g," ").replace(/\s+/g," ").trim()};
-const pdfFile=(b,doc)=>{const st=pdfStreet(b.address),no=(String(b.address||"").match(/^\s*(\d+\S*)/)||[])[1],dup=st&&no&&bids.some(x=>x.id!==b.id&&pdfStreet(x.address).toLowerCase()===st.toLowerCase());return`${(dup?no+" ":"")+(st||"Property")} - ${doc}.PDF`};
+const pdfFile=(b,doc)=>{const st=pdfStreet(b.address),no=(String(b.address||"").match(/^\s*(\d+\S*)/)||[])[1],dup=st&&no&&bids.some(x=>x.id!==b.id&&(String(x.address||"").match(/^\s*(\d+\S*)/)||[])[1]!==no&&pdfStreet(x.address).toLowerCase()===st.toLowerCase());return`${(dup?no+" ":"")+(st||"Property")} - ${doc}.PDF`};
 const finalName=b=>pdfFile(b,"1HO Bid");
 /* negotiation: counter the GC's labor bid line by line */
 function negLines(b){const out=[];for(const r of b.rooms||[]){if(num(r.labor))out.push(["L|"+r.id,r.name,num(r.labor)]);for(const a of r.added||[])if(num(a.labor))out.push(["A|"+r.id+"|"+a.item,r.name+" — + "+a.item,num(a.labor)])}return out}
